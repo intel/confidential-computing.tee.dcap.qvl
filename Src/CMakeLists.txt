@@ -171,6 +171,21 @@ set(CMAKE_POSITION_INDEPENDENT_CODE TRUE) # adds -fpic/-fpie/-pie
 set(CMAKE_CXX_STANDARD 17)
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	include(CheckCXXCompilerFlag)
+	# Appends <flag> to the list variable <listvar> only when the active C++ compiler
+	# accepts it. Some hardening flags (e.g. -fcf-protection, -fstack-clash-protection)
+	# are architecture-specific and are rejected on non-x86 targets, so probe first.
+	function(append_cxx_flag_if_supported listvar flag)
+		# Key the probe cache variable by compiler + target so a stale result is not
+		# reused if the same build tree is reconfigured for a different toolchain.
+		string(MAKE_C_IDENTIFIER "CXX_SUPPORTS_${CMAKE_CXX_COMPILER_ID}_${CMAKE_SYSTEM_PROCESSOR}_${flag}" _probe_var)
+		check_cxx_compiler_flag("${flag}" ${_probe_var})
+		if(${_probe_var})
+			set(_updated ${${listvar}})
+			list(APPEND _updated "${flag}")
+			set(${listvar} "${_updated}" PARENT_SCOPE)
+		endif()
+	endfunction()
 	if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 		if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS "5.0")
 			message(FATAL_ERROR "Clang 5.0 or above required.")
@@ -198,10 +213,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU
 			endif()
         endif()
 		if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "7.0")
-			list(APPEND CMAKE_CXX_FLAGS_CLANG "-fcf-protection")
+			append_cxx_flag_if_supported(CMAKE_CXX_FLAGS_CLANG "-fcf-protection")
 		endif()
 		if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "11.0")
-			list(APPEND CMAKE_CXX_FLAGS_CLANG "-fstack-clash-protection")
+			append_cxx_flag_if_supported(CMAKE_CXX_FLAGS_CLANG "-fstack-clash-protection")
 		endif()
 		if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "9.0")
 			set(FORTIFY_SOURCE_VALUE 3)
@@ -219,7 +234,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU
                 "-fwrapv"                         # tells the compiler that signed overflow always wraps.
                 )
 		if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "8.0")
-			list(APPEND CMAKE_CXX_FLAGS_GCC "-fstack-clash-protection" "-fcf-protection")
+			append_cxx_flag_if_supported(CMAKE_CXX_FLAGS_GCC "-fstack-clash-protection")
+			append_cxx_flag_if_supported(CMAKE_CXX_FLAGS_GCC "-fcf-protection")
 		endif()
 		if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "12.0")
 			set(FORTIFY_SOURCE_VALUE 3)
