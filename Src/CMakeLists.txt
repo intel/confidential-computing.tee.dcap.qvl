@@ -380,7 +380,7 @@ if(BUILD_ATTESTATION_APP)
 endif()
 
 add_custom_target(install_${PROJECT_NAME}
-		$(MAKE) install
+		COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target install
 		DEPENDS AttestationApp
 		COMMENT "Installing ${PROJECT_NAME}")
 
@@ -408,7 +408,9 @@ if (BUILD_TESTS)
 					COMMAND ${BULLSEYE_COV_XML} -f${COVFILE} -o${PROJECT_SOURCE_DIR}/code-coverage-report/coverage.xml  --no-banner)
 
 			add_custom_target(code-coverage
-					COMMAND COVFILE=${COVFILE} $(MAKE) -j${N} -C ${QVL_BUILD_DIR} cov_on runTests cov_off cov_html cov_xml)
+					COMMAND "${CMAKE_COMMAND}" -E env "COVFILE=${COVFILE}" "${CMAKE_COMMAND}" --build "${QVL_BUILD_DIR}" --parallel ${N} --target cov_on
+					COMMAND "${CMAKE_COMMAND}" -E env "COVFILE=${COVFILE}" "${CMAKE_COMMAND}" --build "${QVL_BUILD_DIR}" --parallel ${N} --target runTests
+					COMMAND "${CMAKE_COMMAND}" -E env "COVFILE=${COVFILE}" "${CMAKE_COMMAND}" --build "${QVL_BUILD_DIR}" --parallel ${N} --target cov_off cov_html cov_xml)
 		else()
 			message(FATAL_ERROR "Coverage build is only supported on Linux")
 		endif()
