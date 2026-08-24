@@ -28,5 +28,6 @@
 #pragma once
 #include <string>
 
-bool convert_jwk_to_pem_str(std::string &jwk_json, std::string &pem_str);
+// QvE-local slim copy: only the generate_ec384_keys path QvE needs.
+// The full version (incl. the JWK->PEM path) lives in QAL/common.
 int generate_ec384_keys(std::string &pub_jwk, std::string &priv_key);
