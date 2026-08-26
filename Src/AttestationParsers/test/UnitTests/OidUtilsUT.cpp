@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2011-2021 Intel Corporation. All rights reserved.
+ * Copyright (C) 2011-2026 Intel Corporation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -33,10 +33,12 @@
 
 #include <gtest/gtest.h>
 #include <openssl/asn1.h>
+#include <SgxEcdsaAttestation/AttestationParsers.h>
 
 struct OidUtilsUT: public testing::Test {};
 
 using namespace intel::sgx::dcap::crypto;
+using namespace intel::sgx::dcap;
 
 ASN1_TYPE_uptr createOidValueFromLong(int oidType, long oidValue)
 {
@@ -97,4 +99,54 @@ TEST_F(OidUtilsUT, oidToEnum)
 
     oidValue = createOidValueFromLong(V_ASN1_ENUMERATED, -2147483647);
     ASSERT_EQ(oidToEnum(oidValue.get()), -2147483647);
+}
+
+TEST_F(OidUtilsUT, oidToByte)
+{
+    // Tests for positive values in range of a byte
+    ASN1_TYPE_uptr oidValue = createOidValueFromLong(V_ASN1_INTEGER,0);
+    ASSERT_EQ(oidToByte(oidValue.get()), 0);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 1);
+    ASSERT_EQ(oidToByte(oidValue.get()), 1);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 128);
+    ASSERT_EQ(oidToByte(oidValue.get()), 128);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 0xa);
+    ASSERT_EQ(oidToByte(oidValue.get()), 10);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 0xf6);
+    ASSERT_EQ(oidToByte(oidValue.get()), 0xf6);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 255);
+    ASSERT_EQ(oidToByte(oidValue.get()), 255);
+
+    // Tests for values greater than 1 byte
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 256);
+    ASSERT_THROW(oidToByte(oidValue.get()), parser::FormatException);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 0xFFFFFF);
+    ASSERT_THROW(oidToByte(oidValue.get()), parser::FormatException);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, -256);
+    ASSERT_THROW(oidToByte(oidValue.get()), parser::FormatException);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, 0x80000000000000);
+    ASSERT_THROW(oidToByte(oidValue.get()), parser::FormatException);
+
+    // Tests for negative values, which are in range of one byte but interpreted by ASN1 as negative
+    // One byte values with 0x80 bit set are interpreted in ASN1 as negative.
+    // It is impossible to distinguish whether one byte value with 0x80 bit set should be treated as negative or positive.
+    // sk_ASN1_TYPE_value returns one byte with highest bit set as negative int64,
+    // which can be interpreted as one byte positive value
+    // Because SVN are in range of 0-255, we should treat negative values in range of one byte as positive values.
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, -1);
+    ASSERT_EQ(oidToByte(oidValue.get()), 0xff);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, -10);
+    ASSERT_EQ(oidToByte(oidValue.get()), 0xf6);
+
+    oidValue = createOidValueFromLong(V_ASN1_INTEGER, -255);
+    ASSERT_EQ(oidToByte(oidValue.get()), 1);
 }
