@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2011-2021 Intel Corporation. All rights reserved.
+ * Copyright (C) 2011-2026 Intel Corporation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -492,6 +492,21 @@ QVL_API void sgxAttestationLoggerSetup(const char *name, const char *consoleLogL
  * @param value
  */
 QVL_API void sgxAttestationLoggerSetCustomField(const char *key, const char *value);
+
+/**
+ * This function maps a given model to its corresponding FMSPC value.
+ *
+ * @param model The model identifier to be mapped.
+ * @param fmspc A buffer to store the resulting FMSPC value. Must be at least FMSPC_SIZE long.
+ * @return Status code of the operation. One of:
+ *      - STATUS_OK
+ *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_MISSING_PARAMETERS
+ */
+
+#define FMSPC_SIZE 6  // 6 bytes for FMSPC (12 hex chars)
+
+QVL_API Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE]);
 
 /** @}*/
 

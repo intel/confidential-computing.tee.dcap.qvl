@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2011-2021 Intel Corporation. All rights reserved.
+ * Copyright (C) 2011-2026 Intel Corporation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -53,6 +53,7 @@
 #include <SgxEcdsaAttestation/QuoteVerification.h>
 #include <Version/Version.h>
 #include <Utils/Logger.h>
+#include "Utils/MapModelToFmspc.h"
 
 // On Windows in one of headers STATUS_INVALID_PARAMETER macro is defined and it conflicts with our status name so undef it.
 #undef STATUS_INVALID_PARAMETER
@@ -625,4 +626,21 @@ void sgxAttestationLoggerSetCustomField(const char *key, const char *value)
 #ifdef SGX_LOGS
     logger::setCustomField(key, value);
 #endif
+}
+
+/**
+ * @brief Maps a Model String to FMSPC value.
+ *
+ * Looks up the provided model string in the conversion table and returns
+ * the corresponding FMSPC bytes.
+ *
+ * @param model   Input model string (e.g., "00A06D100000")
+ * @param fmspc   Output buffer of size FMSPC_SIZE bytes to receive the FMSPC
+ * @return STATUS_OK on success
+ *         STATUS_INVALID_PARAMETER if model or fmspc is null
+ *         STATUS_MISSING_PARAMETERS if model string is not in the table
+ */
+QVL_API Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
+{
+    return dcap::mapModelToFmspc(model, fmspc);
 }
