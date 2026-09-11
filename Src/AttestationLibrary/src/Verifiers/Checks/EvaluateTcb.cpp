@@ -34,6 +34,7 @@
 #include <array>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <algorithm> // std::min_element, max_element for windows
 
 #include "CertVerification/X509Constants.h"
@@ -124,15 +125,17 @@ EvaluationStatus mapToEvaluationStatusOrThrow(const KeyT& key, const MapT& mappi
     return it->second;
 }
 
-template <class T>
-std::vector<T> concat_copy(const std::vector<T>& a, const std::vector<T>& b, const std::vector<T>& c)
+static void appendUnique(std::vector<std::string>& out,
+                         std::unordered_set<std::string>& seen,
+                         const std::vector<std::string>& values)
 {
-    std::vector<T> out;
-    out.reserve(a.size() + b.size() + c.size()); // allocate once
-    out.insert(out.end(), a.begin(), a.end()); // copies from a
-    out.insert(out.end(), b.begin(), b.end()); // copies from b
-    out.insert(out.end(), c.begin(), c.end()); // copies from c
-    return out; // NRVO / move
+    for (const auto& value : values)
+    {
+        if (seen.insert(value).second)
+        {
+            out.push_back(value);
+        }
+    }
 }
 
 bool areSvnsHigherOrEqual(const std::vector<uint8_t>& tcbComponents,
@@ -238,7 +241,17 @@ static Status finalizeTcbEvaluation(const EvaluationStatus platformTcbStatus,
 {
     tcbStatus  = convergeTcbStatuses(platformTcbStatus, componentStatuses);
     tcbDate    = *std::min_element(tcbDates.begin(), tcbDates.end());
-    advisoryIds = concat_copy(platformAdvisoryIds, qeAdvisoryIds, extraAdvisoryIds);
+    advisoryIds.clear();
+    advisoryIds.reserve(
+        platformAdvisoryIds.size() +
+        qeAdvisoryIds.size() +
+        extraAdvisoryIds.size());
+    std::unordered_set<std::string> seen;
+    seen.reserve(advisoryIds.capacity());
+
+    appendUnique(advisoryIds, seen, platformAdvisoryIds);
+    appendUnique(advisoryIds, seen, qeAdvisoryIds);
+    appendUnique(advisoryIds, seen, extraAdvisoryIds);
     return STATUS_OK;
 }
 

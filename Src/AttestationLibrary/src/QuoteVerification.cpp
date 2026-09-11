@@ -54,6 +54,7 @@
 #include <Version/Version.h>
 #include <Utils/Logger.h>
 #include "Utils/MapModelToFmspc.h"
+#include "Verifiers/Checks/EvaluateTcb.h"
 
 // On Windows in one of headers STATUS_INVALID_PARAMETER macro is defined and it conflicts with our status name so undef it.
 #undef STATUS_INVALID_PARAMETER
@@ -640,7 +641,133 @@ void sgxAttestationLoggerSetCustomField(const char *key, const char *value)
  *         STATUS_INVALID_PARAMETER if model or fmspc is null
  *         STATUS_MISSING_PARAMETERS if model string is not in the table
  */
-QVL_API Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
+Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
 {
     return dcap::mapModelToFmspc(model, fmspc);
+}
+
+/**
+ * @brief Evaluates the TCB status based on the provided TCB components, PCE SVN, QE SVN, TEE TCB SVNs, TCB Info, and optional QE Identity.
+ *
+ * This function evaluates the TCB status by comparing the provided TCB components against the TCB Info and optional QE Identity.
+ *
+ * @param tcbComponents      Input vector of TCB components.
+ * @param pceSvn             Input PCE SVN value.
+ * @param qeSvn              Input QE SVN value.
+ * @param teeTcbSvns         Input vector of TEE TCB SVNs.
+ * @param tcbInfo            Input TCB Info object.
+ * @param qeIdentity         Optional input pointer to QE Identity object (can be nullptr).
+ * @param tcbStatus          Output reference to store the evaluated TCB status.
+ * @param tcbDate            Output reference to store the date associated with the evaluated TCB status.
+ * @param advisoryIds        Output vector to store any advisory IDs related to the evaluated TCB status.
+ *
+ * @return Status code indicating the result of the evaluation. Possible values include:
+ *         - STATUS_OK: Evaluation successful.
+ *         - STATUS_INVALID_PARAMETER: One or more input parameters are invalid.
+ *         - STATUS_MISSING_PARAMETERS: Required parameters are missing.
+ */
+Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
+                              uint32_t pceSvn,
+                              uint16_t qeSvn,
+                              const uint8_t teeTcbSvns[TCB_SVNS_SIZE],
+                              const char* tcbInfo,
+                              const char* qeIdentity,   /* optional, NULL allowed */
+                              Status* tcbStatus,
+                              time_t* tcbDate,
+                              char advisoryIds[MAX_SA_LIST_SIZE] // comma-separated list
+)
+{
+    if (!tcbComponents || !teeTcbSvns || !tcbInfo || !tcbStatus || !tcbDate || !advisoryIds)
+    {
+        LOG_ERROR("Required parameters were not provided");
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    dcap::parser::json::TcbInfo parsedTcbInfo;
+    std::unique_ptr<EnclaveIdentity> parsedQeIdentity;
+
+    try
+    {
+        parsedTcbInfo = dcap::parser::json::TcbInfo::parse(tcbInfo);
+    }
+    catch (const dcap::parser::FormatException& ex)
+    {
+        LOG_ERROR("TcbInfo format error: {}", ex.what());
+        return STATUS_SGX_TCB_INFO_UNSUPPORTED_FORMAT;
+    }
+    catch (const dcap::parser::InvalidExtensionException& ex)
+    {
+        LOG_ERROR("TcbInfo invalid extension error: {}", ex.what());
+        return STATUS_SGX_TCB_INFO_INVALID;
+    }
+
+    if (qeIdentity != nullptr)
+    {
+        try
+        {
+            parsedQeIdentity = std::unique_ptr<EnclaveIdentity>(new EnclaveIdentity(EnclaveIdentity::parse(qeIdentity)));
+        }
+        catch (const dcap::parser::FormatException& ex)
+        {
+            LOG_ERROR("Enclave Identity format error: {}", ex.what());
+            return STATUS_UNSUPPORTED_QE_IDENTITY_FORMAT;
+        }
+        catch (const dcap::parser::InvalidExtensionException& ex)
+        {
+            LOG_ERROR("Enclave Identity invalid extension error: {}", ex.what());
+            return STATUS_UNSUPPORTED_QE_IDENTITY_FORMAT;
+        }
+        catch (const dcap::parser::InvalidVersionException& ex)
+        {
+            LOG_ERROR("Enclave identity invalid version error: {}", ex.what());
+            return STATUS_UNSUPPORTED_QE_IDENTITY_FORMAT;
+        }
+    }
+
+    const std::vector<uint8_t> tcbComponentsVec(tcbComponents, tcbComponents + TCB_SVNS_SIZE);
+    const std::vector<uint8_t> teeTcbSvnsVec(teeTcbSvns, teeTcbSvns + TCB_SVNS_SIZE);
+
+    Status internalTcbStatus = STATUS_TCB_NOT_SUPPORTED;
+    std::time_t internalTcbDate = 0;
+    std::vector<std::string> internalAdvisoryIds;
+
+    const auto result = dcap::tdxEvaluateTCB(tcbComponentsVec,
+                                             pceSvn,
+                                             qeSvn,
+                                             teeTcbSvnsVec,
+                                             parsedTcbInfo,
+                                             parsedQeIdentity.get(),
+                                             internalTcbStatus,
+                                             internalTcbDate,
+                                             internalAdvisoryIds);
+    if (result != STATUS_OK)
+    {
+        return result;
+    }
+
+    *tcbStatus = internalTcbStatus;
+    *tcbDate = internalTcbDate;
+
+    std::string advisoryIdsStr;
+    for (size_t i = 0; i < internalAdvisoryIds.size(); ++i)
+    {
+        if (i != 0)
+        {
+            advisoryIdsStr += ",";
+        }
+        advisoryIdsStr += internalAdvisoryIds[i];
+    }
+
+    if (advisoryIdsStr.size() >= MAX_SA_LIST_SIZE)
+    {
+        LOG_ERROR("Advisory IDs buffer too small. Required: {}, available: {}",
+                  advisoryIdsStr.size() + 1,
+                  MAX_SA_LIST_SIZE);
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    std::fill_n(advisoryIds, MAX_SA_LIST_SIZE, '\0');
+    std::copy(advisoryIdsStr.begin(), advisoryIdsStr.end(), advisoryIds);
+
+    return STATUS_OK;
 }

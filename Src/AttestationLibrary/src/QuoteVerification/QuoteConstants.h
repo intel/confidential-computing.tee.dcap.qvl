@@ -33,6 +33,7 @@
 #define INTEL_SGX_QVL_QUOTE_CONSTANTS_H_
 
 #include <array>
+#include "SgxEcdsaAttestation/QuoteVerification.h"
 
 // includes needed on Fedora 32
 #include <cstddef>
@@ -111,7 +112,7 @@ const std::array<uint8_t, 16> INTEL_QE_VENDOR_ID = {{ 0x93, 0x9A, 0x72, 0x33, 0x
     constexpr size_t VERIFICATION_COLLATERAL_INFO_EXPIRATION_DATE_SIZE_BYTE_LEN = sizeof(time_t);
     constexpr size_t VERIFICATION_COLLATERAL_INFO_TCB_EVALUATION_DATA_NUMBER_SIZE_BYTE_LEN = 4;
     constexpr size_t VERIFICATION_COLLATERAL_INFO_TCB_DATE_SIZE_BYTE_LEN = sizeof(time_t);
-    constexpr size_t VERIFICATION_COLLATERAL_INFO_ADVISORY_IDS_SIZE_BYTE_LEN = 450;
+    constexpr size_t VERIFICATION_COLLATERAL_INFO_ADVISORY_IDS_SIZE_BYTE_LEN = MAX_SA_LIST_SIZE;
     constexpr size_t VERIFICATION_COLLATERAL_INFO_TCB_STATUS_BYTE_LEN = 50;
 
     constexpr size_t VERIFICATION_COLLATERAL_INFO_SIZE_BYTE_LEN =

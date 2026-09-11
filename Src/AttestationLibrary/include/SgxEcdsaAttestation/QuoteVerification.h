@@ -504,9 +504,51 @@ QVL_API void sgxAttestationLoggerSetCustomField(const char *key, const char *val
  *      - STATUS_MISSING_PARAMETERS
  */
 
+#ifndef FMSPC_SIZE
 #define FMSPC_SIZE 6  // 6 bytes for FMSPC (12 hex chars)
+#endif
 
 QVL_API Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE]);
+
+/**
+ * This function evaluates the TCB status based on the provided TCB components, PCE SVN, QE SVN, TEE TCB SVNs, and TCB Info.
+ *
+ * @param tcbComponents The TCB components to evaluate.
+ * @param pceSvn The PCE SVN value.
+ * @param qeSvn The QE SVN value.
+ * @param teeTcbSvns The TEE TCB SVNs to evaluate.
+ * @param tcbInfo The TCB Info structure containing the relevant information for evaluation.
+ * @param qeIdentity Optional QE Identity structure for additional validation.
+ * @param tcbStatus Output parameter that will hold the evaluated TCB status.
+ * @param tcbDate Output parameter that will hold the date of the evaluated TCB status.
+ * @param advisoryIds Output parameter that will hold any advisory IDs related to the evaluated TCB status.
+ * @return Status code of the operation. One of:
+ *      - STATUS_OK
+ *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_TCB_INFO_MISMATCH
+ *      - STATUS_TCB_OUT_OF_DATE
+ *      - STATUS_TCB_REVOKED
+ *      - STATUS_TCB_CONFIGURATION_NEEDED
+ *      - STATUS_TCB_OUT_OF_DATE_CONFIGURATION_NEEDED
+ *      - STATUS_TCB_NOT_SUPPORTED
+ *      - STATUS_TCB_UNRECOGNIZED_STATUS
+ */
+#ifndef TCB_SVNS_SIZE
+#define TCB_SVNS_SIZE 16  // 16 bytes for TCB SVNs
+#endif
+#ifndef MAX_SA_LIST_SIZE
+#define MAX_SA_LIST_SIZE 450  // bytes for comma separated advisory IDs including null terminator
+#endif
+
+QVL_API Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
+							  uint32_t pceSvn,
+							  uint16_t qeSvn,
+							  const uint8_t teeTcbSvns[TCB_SVNS_SIZE],
+							  const char* tcbInfo,
+							  const char* qeIdentity,   /* optional, NULL allowed */
+							  Status* tcbStatus,
+							  time_t* tcbDate,
+							  char advisoryIds[MAX_SA_LIST_SIZE]); // comma-separated list
 
 /** @}*/
 
