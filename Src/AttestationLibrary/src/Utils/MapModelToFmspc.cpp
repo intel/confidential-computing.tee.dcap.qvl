@@ -43,16 +43,16 @@ namespace intel { namespace sgx { namespace dcap
     // Conversion table based on provided mapping
     // Format: { ModelString, FMSPC (hex string)}
     static const std::unordered_map<std::string, const char*> MODEL_FMSPC_TABLE = {
-        { "00C06F200000", "B0C06F000000" },
-        { "00A06D100000", "00A06D080000" },
-        { "00A06D150000", "00A06D080000" },
-        { "00A06D170000", "00A06D080000" },
-        { "00A06E140000", "00A06E050000" },
-        { "00A06E040000", "20A06E050000" }
+        { "00000000FX060C0000000080", "B0C06F000000" },
+        { "00000000DX060A0000000080", "00A06D080000" },
+        { "00000500DX060A0000000080", "00A06D080000" },
+        { "00000700DX060A0000000080", "00A06D080000" },
+        { "00000400EX060A0000000080", "00A06E050000" }
     };
-
     Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
     {
+		#define STEPPING_VALUE_POSITION 9
+
         // Validate input parameters
         if (!model || !fmspc) {
             LOG_ERROR("Model or FMSPC was not provided");
@@ -62,6 +62,12 @@ namespace intel { namespace sgx { namespace dcap
         // Normalize model string to uppercase for comparison
         std::string modelStr(model);
         std::transform(modelStr.begin(), modelStr.end(), modelStr.begin(), ::toupper);
+
+        // Stepping value marked by 'X' in MODEL_FMSPC_TABLE should be ignored during the search
+        // by putting 'X' in provided model string on STEPPING_VALUE_POSITION position
+        if (STEPPING_VALUE_POSITION != std::string::npos && STEPPING_VALUE_POSITION < modelStr.size()) {
+            modelStr[STEPPING_VALUE_POSITION] = 'X';
+        }
 
         // Search the conversion table
         const auto it = MODEL_FMSPC_TABLE.find(modelStr);
