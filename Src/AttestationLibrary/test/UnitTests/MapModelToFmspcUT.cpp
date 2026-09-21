@@ -40,12 +40,12 @@ using namespace ::intel::sgx::dcap;
 TEST(MapModelToFmspc, ReturnsInvalidParameterWhenModelIsNull)
 {
     std::array<char, FMSPC_SIZE> fmspc{};
-    EXPECT_EQ(STATUS_INVALID_PARAMETER, mapModelToFmspc(nullptr, fmspc.data()));
+    EXPECT_EQ(STATUS_INVALID_PARAM, mapModelToFmspc(nullptr, fmspc.data()));
 }
 
 TEST(MapModelToFmspc, ReturnsInvalidParameterWhenFmspcIsNull)
 {
-    EXPECT_EQ(STATUS_INVALID_PARAMETER, mapModelToFmspc("00C06F200000", nullptr));
+    EXPECT_EQ(STATUS_INVALID_PARAM, mapModelToFmspc("00C06F200000", nullptr));
 }
 
 TEST(MapModelToFmspc, ReturnsMissingParametersForUnknownModel)

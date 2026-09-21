@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024 Intel Corporation
+ * Copyright (C) 2024-2026 Intel Corporation
  *
  * Redistribution and use in source and binary forms, with or without modification,
  * are permitted provided that the following conditions are met:
@@ -1155,7 +1155,7 @@ TEST_F(VerifyQuoteIT, shouldReturnedStatusInvalidParameterInVerifyQuoteWhenAdvis
     std::string verCollInfoStr(verCollInfo.begin(), verCollInfo.end());
 
     // THEN
-    EXPECT_EQ(STATUS_INVALID_PARAMETER, result);
+    EXPECT_EQ(STATUS_INVALID_PARAM, result);
 }
 
 TEST_F(VerifyQuoteIT, shouldReturnStatusOKAndNotOverreadWhenVerCollInfoSizeIsLargerThanConstant)

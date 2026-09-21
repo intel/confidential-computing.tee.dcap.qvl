@@ -56,7 +56,7 @@ namespace intel { namespace sgx { namespace dcap
         // Validate input parameters
         if (!model || !fmspc) {
             LOG_ERROR("Model or FMSPC was not provided");
-            return STATUS_INVALID_PARAMETER;
+            return STATUS_INVALID_PARAM;
         }
 
         // Normalize model string to uppercase for comparison
@@ -74,7 +74,7 @@ namespace intel { namespace sgx { namespace dcap
         const auto bytes = hexStringToBytes(it->second);
         if (bytes.size() != FMSPC_SIZE) {
             LOG_ERROR("Incorrect FMSPC");
-            return STATUS_INVALID_PARAMETER;
+            return STATUS_INVALID_PARAM;
         }
         std::memcpy(fmspc, bytes.data(), FMSPC_SIZE);
         return STATUS_OK;

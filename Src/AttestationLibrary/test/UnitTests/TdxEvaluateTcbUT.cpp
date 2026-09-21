@@ -122,7 +122,7 @@ TEST(TdxEvaluateTcb, ReturnsInvalidParameterWhenRequiredInputIsMissing)
                                          &tcbDate,
                                          advisoryIds);
 
-    EXPECT_EQ(STATUS_INVALID_PARAMETER, result);
+    EXPECT_EQ(STATUS_INVALID_PARAM, result);
 }
 
 } // namespace

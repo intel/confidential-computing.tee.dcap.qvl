@@ -34,8 +34,7 @@
 
 #include "SgxEcdsaAttestation/QuoteVerification.h"
 
-namespace intel { namespace sgx { namespace dcap
-{
+namespace intel::sgx::dcap {
     // Structure to hold model to FMSPC mapping
     struct ModelFmspcEntry {
         const char* modelString;
@@ -43,6 +42,6 @@ namespace intel { namespace sgx { namespace dcap
     };
 
     Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE]);
-}}} // namespace intel { namespace sgx { namespace dcap {
+} // namespace intel::sgx::dcap
 
 #endif //SGXECDSAATTESTATION_MAPMODELTOFMSPC_H

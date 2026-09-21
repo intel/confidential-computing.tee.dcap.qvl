@@ -56,9 +56,6 @@
 #include "Utils/MapModelToFmspc.h"
 #include "Verifiers/Checks/EvaluateTcb.h"
 
-// On Windows in one of headers STATUS_INVALID_PARAMETER macro is defined and it conflicts with our status name so undef it.
-#undef STATUS_INVALID_PARAMETER
-
 static constexpr size_t EXPECTED_CERTIFICATE_COUNT_IN_PCK_CHAIN = 3;
 static constexpr size_t EXPECTED_CERTIFICATE_COUNT_IN_TCB_CHAIN = 2;
 
@@ -98,7 +95,7 @@ Status sgxAttestationVerifyPCKCertificate(const char *pemCertChain, const char *
     catch (const std::runtime_error&)
     {
         LOG_ERROR("Can't get current time or it was not provided");
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 
     if(!pemCertChain ||
@@ -205,7 +202,7 @@ Status sgxAttestationVerifyTCBInfo(const char *tcbInfo, const char *pemCertChain
     catch (const std::runtime_error&)
     {
         LOG_ERROR("Can't get current time or it was not provided");
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 
     if(!tcbInfo ||
@@ -284,7 +281,7 @@ Status sgxAttestationVerifyEnclaveIdentity(const char *enclaveIdentityString, co
     catch (const std::runtime_error&)
     {
         LOG_ERROR("Can't get current time or it was not provided");
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 
     if(!enclaveIdentityString ||
@@ -382,7 +379,7 @@ Status sgxAttestationVerifyQuoteEx(const uint8_t* rawQuote, uint32_t quoteSize, 
     if ((verificationCollateralInfo == nullptr && verificationCollateralInfoSize != 0) ||
         (verificationCollateralInfo && verificationCollateralInfoSize < ::constants::VERIFICATION_COLLATERAL_INFO_SIZE_BYTE_LEN))
     {
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 
     /// 4.1.2.5.3
@@ -390,7 +387,7 @@ Status sgxAttestationVerifyQuoteEx(const uint8_t* rawQuote, uint32_t quoteSize, 
     if(!quote.parse(vecQuote) || !quote.validate())
     {
         LOG_ERROR("Quote format verification failure");
-        return Status::STATUS_UNSUPPORTED_QUOTE_FORMAT;
+        return STATUS_UNSUPPORTED_QUOTE_FORMAT;
     }
 
     /// 4.1.2.5.6
@@ -472,7 +469,7 @@ Status sgxAttestationVerifyQuoteEx(const uint8_t* rawQuote, uint32_t quoteSize, 
     catch (const dcap::VerCollInfoSizeException& ex)
     {
         LOG_ERROR("VerificationCollateralInfo structure size error: {}", ex.what());
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 }
 
@@ -549,7 +546,7 @@ Status sgxAttestationGetQECertificationDataSize(
     if(!quote.parse(vecQuote) || !quote.validate())
     {
         LOG_ERROR("Can't parse or validate quote");
-        return Status::STATUS_UNSUPPORTED_QUOTE_FORMAT;
+        return STATUS_UNSUPPORTED_QUOTE_FORMAT;
     }
 
     *qeCertificationDataSize = static_cast<uint32_t>(quote.getCertificationData().parsedDataSize);
@@ -638,7 +635,7 @@ void sgxAttestationLoggerSetCustomField(const char *key, const char *value)
  * @param model   Input model string (e.g., "00A06D100000")
  * @param fmspc   Output buffer of size FMSPC_SIZE bytes to receive the FMSPC
  * @return STATUS_OK on success
- *         STATUS_INVALID_PARAMETER if model or fmspc is null
+ *         STATUS_INVALID_PARAM if model or fmspc is null
  *         STATUS_MISSING_PARAMETERS if model string is not in the table
  */
 Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
@@ -663,7 +660,7 @@ Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
  *
  * @return Status code indicating the result of the evaluation. Possible values include:
  *         - STATUS_OK: Evaluation successful.
- *         - STATUS_INVALID_PARAMETER: One or more input parameters are invalid.
+ *         - STATUS_INVALID_PARAM: One or more input parameters are invalid.
  *         - STATUS_MISSING_PARAMETERS: Required parameters are missing.
  */
 Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
@@ -680,7 +677,7 @@ Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
     if (!tcbComponents || !teeTcbSvns || !tcbInfo || !tcbStatus || !tcbDate || !advisoryIds)
     {
         LOG_ERROR("Required parameters were not provided");
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 
     dcap::parser::json::TcbInfo parsedTcbInfo;
@@ -763,7 +760,7 @@ Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
         LOG_ERROR("Advisory IDs buffer too small. Required: {}, available: {}",
                   advisoryIdsStr.size() + 1,
                   MAX_SA_LIST_SIZE);
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAM;
     }
 
     std::fill_n(advisoryIds, MAX_SA_LIST_SIZE, '\0');
