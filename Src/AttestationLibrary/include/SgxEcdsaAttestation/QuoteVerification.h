@@ -222,7 +222,7 @@ QVL_API Status sgxAttestationVerifyQuote(const uint8_t* quote, uint32_t quoteSiz
  * @param verificationCollateralInfoSize - Size of verificationCollateralInfo buffer. Function heavily relies on this input as internal buffer is allocated based on it without boundaries check! It's user responsibility to provide proper validation.
  * @return Status code of the operation, one of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_INVALID_PARAM
  *      - STATUS_MISSING_PARAMETERS
  *      - STATUS_UNSUPPORTED_QUOTE_FORMAT
  *      - STATUS_UNSUPPORTED_PCK_CERT_FORMAT
@@ -342,7 +342,7 @@ QVL_API Status sgxAttestationGetQECertificationData(
  *        This parameter is optional if the function is executed in SW mode and mandatory if it is executed inside an SGX Enclave.
  * @return Status code of the operation. One of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_INVALID_PARAM
  *      - STATUS_UNSUPPORTED_CERT_FORMAT
  *      - STATUS_SGX_ROOT_CA_MISSING
  *      - STATUS_SGX_ROOT_CA_INVALID
@@ -382,7 +382,7 @@ QVL_API Status sgxAttestationVerifyPCKCertificate(const char *pemCertChain, cons
  *        This parameter is optional if the function is executed in SW mode and mandatory if it is executed inside an SGX Enclave.
  * @return Status code of the operation. One of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_INVALID_PARAM
  *      - STATUS_UNSUPPORTED_CERT_FORMAT
  *      - STATUS_SGX_TCB_INFO_INVALID
  *      - STATUS_TCB_INFO_INVALID_SIGNATURE
@@ -421,7 +421,7 @@ QVL_API Status sgxAttestationVerifyTCBInfo(const char *tcbInfo, const char *pemC
  *        This parameter is optional if the function is executed in SW mode and mandatory if it is executed inside an SGX Enclave.
  * @return Status code of the operation. One of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_INVALID_PARAM
  *      - STATUS_SGX_ENCLAVE_IDENTITY_UNSUPPORTED_FORMAT
  *      - STATUS_SGX_ENCLAVE_IDENTITY_INVALID
  *      - STATUS_SGX_ENCLAVE_IDENTITY_INVALID_SIGNATURE
@@ -500,7 +500,7 @@ QVL_API void sgxAttestationLoggerSetCustomField(const char *key, const char *val
  * @param fmspc A buffer to store the resulting FMSPC value. Must be at least FMSPC_SIZE long.
  * @return Status code of the operation. One of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_INVALID_PARAM
  *      - STATUS_MISSING_PARAMETERS
  */
 
@@ -524,7 +524,7 @@ QVL_API Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE]);
  * @param advisoryIds Output parameter that will hold any advisory IDs related to the evaluated TCB status.
  * @return Status code of the operation. One of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAMETER
+ *      - STATUS_INVALID_PARAM
  *      - STATUS_TCB_INFO_MISMATCH
  *      - STATUS_TCB_OUT_OF_DATE
  *      - STATUS_TCB_REVOKED
