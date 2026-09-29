@@ -171,12 +171,15 @@ typedef enum _status
     STATUS_TCB_TD_RELAUNCH_ADVISED_CONFIGURATION_NEEDED
 } Status;
 
+#ifndef TEE_ATTESTATION_ENV_T_DEFINED
+#define TEE_ATTESTATION_ENV_T_DEFINED
 typedef enum _tee_attestation_env_t
 {
 	TEE_ATT_ENV_LIV = 0,  ///< LIV PCS service environment
 	TEE_ATT_ENV_SBX = 1,  ///< SBX PCS environment
 	TEE_ATT_ENV_VAL = 2   ///< VAL PCS environment
 } tee_attestation_env_t;
+#endif
 
 /**
  * This function is responsible for verifying provided quote against PCK certificates. 
