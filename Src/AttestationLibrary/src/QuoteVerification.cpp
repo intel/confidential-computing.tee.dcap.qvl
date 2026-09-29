@@ -743,9 +743,6 @@ Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
         return result;
     }
 
-    *tcbStatus = internalTcbStatus;
-    *tcbDate = internalTcbDate;
-
     std::string advisoryIdsStr;
     for (size_t i = 0; i < internalAdvisoryIds.size(); ++i)
     {
@@ -764,6 +761,8 @@ Status tdxEvaluateTCB(const uint8_t tcbComponents[TCB_SVNS_SIZE],
         return STATUS_INVALID_PARAM;
     }
 
+    *tcbStatus = internalTcbStatus;
+    *tcbDate = internalTcbDate;
     std::fill_n(advisoryIds, MAX_SA_LIST_SIZE, '\0');
     std::copy(advisoryIdsStr.begin(), advisoryIdsStr.end(), advisoryIds);
 
