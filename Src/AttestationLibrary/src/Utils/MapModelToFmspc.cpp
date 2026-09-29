@@ -40,16 +40,28 @@
 
 namespace intel { namespace sgx { namespace dcap
 {
-    // Conversion table based on provided mapping
     // Format: { ModelString, FMSPC (hex string)}
-    static const std::unordered_map<std::string, const char*> MODEL_FMSPC_TABLE = {
+    // Mapping table for production 5th and 6th generation platforms
+    static const std::unordered_map<std::string, const char*> MODEL_FMSPC_TABLE_PROD = {
         { "00000000FX060C0000000080", "B0C06F000000" },
         { "00000000DX060A0000000080", "00A06D080000" },
         { "00000500DX060A0000000080", "00A06D080000" },
         { "00000700DX060A0000000080", "00A06D080000" },
         { "00000400EX060A0000000080", "00A06E050000" }
     };
-    Status mapModelToFmspc(const char* model, char fmspc[FMSPC_SIZE])
+
+	// Mapping table for preprod 5th and 6th generation platforms
+    static const std::unordered_map<std::string, const char*> MODEL_FMSPC_TABLE_PRE = {
+		{ "00000000FX060C0000000080", "00C06F000000" },
+        { "00000000DX060A0000000080", "00A06D070000" },
+        { "00000500DX060A0000000080", "00A06D070000" },
+        { "00000700DX060A0000000080", "00A06D070000" },
+        { "00000000EX060A0000000080", "10A06E040000" },
+        { "00000400EX060A0000000080", "10A06E040000" },
+        { "00000000FX06080000000080", "10806F070000" }
+    };
+
+    Status mapModelToFmspc(const char* model, const tee_attestation_env_t* environment, char fmspc[FMSPC_SIZE])
     {
 		#define STEPPING_VALUE_POSITION 9
 
@@ -69,9 +81,14 @@ namespace intel { namespace sgx { namespace dcap
             modelStr[STEPPING_VALUE_POSITION] = 'X';
         }
 
+		tee_attestation_env_t env = TEE_ATT_ENV_LIV; // Default to LIV if environment is NULL
+		if(environment)
+			env = *environment;
+
         // Search the conversion table
-        const auto it = MODEL_FMSPC_TABLE.find(modelStr);
-        if (it == MODEL_FMSPC_TABLE.end()) {
+        const auto& table = (env == TEE_ATT_ENV_SBX) ? MODEL_FMSPC_TABLE_PRE : MODEL_FMSPC_TABLE_PROD;
+        const auto it = table.find(modelStr);
+        if (it == table.end()) {
             LOG_ERROR("Model to FMSPC mapping does not exist");
             return STATUS_MISSING_PARAMETERS;
         }
