@@ -24,7 +24,10 @@
 # OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
 # EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-hunter_config(OpenSSL VERSION "3.0.12")
+hunter_config(OpenSSL
+        VERSION "3.5.9"
+        URL "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz"
+        SHA1 "fb3b907a6bcb1deb01ac399a849f4d5b03dbe473")
 hunter_config(GTest
         VERSION "1.13.0" # 1.14 requires CMake 3.13. VS 2017 (CMake 3.12) does not support it. In turn CMake 4.0 won't build GTest 1.13
         CMAKE_ARGS CMAKE_POSITION_INDEPENDENT_CODE=TRUE)

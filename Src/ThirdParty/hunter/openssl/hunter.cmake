@@ -14,11 +14,11 @@ hunter_add_version(
     PACKAGE_NAME
     OpenSSL
     VERSION
-    "3.0.10"
+    "3.5.9"
     URL
-    "https://github.com/openssl/openssl/releases/download/openssl-3.0.10/openssl-3.0.10.tar.gz"
+    "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz"
     SHA1
-    f6ce69840df105fd4b9450f76075068e236d620f
+    fb3b907a6bcb1deb01ac399a849f4d5b03dbe473
 )
 
 if(MINGW)

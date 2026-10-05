@@ -92,7 +92,7 @@ struct PckCertificateUT: public testing::Test {
                                                                   constants::PCK_SUBJECT, constants::PLATFORM_CA_SUBJECT,
                                                                   ppid, cpusvn, pcesvn, pceId, fmspc, 2, platformInstanceId,
                                                                   true, true, true);
-        unknownCert = certGenerator.generatePCKCert(999, sn, timeNow, timeOneHour, key.get(), keyInt.get(),
+        unknownCert = certGenerator.generatePCKCert(2, sn, timeNow, timeOneHour, key.get(), keyInt.get(),
                                                     constants::PCK_SUBJECT, constants::PLATFORM_CA_SUBJECT,
                                                     ppid, cpusvn, pcesvn, pceId, fmspc, 999, platformInstanceId,
                                                     true, true, true);
@@ -247,7 +247,7 @@ TEST_F(PckCertificateUT, unknownTypeCertificateGetters)
 {
     const auto& pckCertificate = x509::PckCertificate::parse(pemUnknownCert);
 
-    ASSERT_EQ(pckCertificate.getVersion(), 1000);
+    ASSERT_EQ(pckCertificate.getVersion(), 3);
     ASSERT_THAT(pckCertificate.getSerialNumber(), ElementsAreArray(sn));
 
     uint8_t *pubKey = nullptr;
