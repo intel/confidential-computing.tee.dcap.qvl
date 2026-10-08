@@ -171,15 +171,20 @@ typedef enum _status
     STATUS_TCB_TD_RELAUNCH_ADVISED_CONFIGURATION_NEEDED
 } Status;
 
-#ifndef TEE_ATTESTATION_ENV_T_DEFINED
-#define TEE_ATTESTATION_ENV_T_DEFINED
-typedef enum _tee_attestation_env_t
+/**
+ * Attestation backend environment, as seen by the low-level QVL.
+ *
+ * Deliberately distinct from DCAP QVL's `tee_attestation_env_t`: that one is the
+ * customer-facing type declared in sgx_dcap_quoteverify.h, and this header sits
+ * below it, so it cannot borrow it without a circular dependency. Callers coming
+ * from DCAP QVL map between the two.
+ */
+typedef enum _ll_qvl_attestation_env_t
 {
-	TEE_ATT_ENV_LIV = 0,  ///< LIV PCS service environment
-	TEE_ATT_ENV_SBX = 1,  ///< SBX PCS environment
-	TEE_ATT_ENV_VAL = 2   ///< VAL PCS environment
-} tee_attestation_env_t;
-#endif
+        LL_QVL_ATT_ENV_LIV = 0,  ///< LIV PCS service environment
+        LL_QVL_ATT_ENV_SBX = 1,  ///< SBX PCS environment
+        LL_QVL_ATT_ENV_VAL = 2   ///< VAL PCS environment
+} ll_qvl_attestation_env_t;
 
 /**
  * This function is responsible for verifying provided quote against PCK certificates. 
@@ -519,7 +524,7 @@ QVL_API void sgxAttestationLoggerSetCustomField(const char *key, const char *val
 #define FMSPC_SIZE 6  // 6 bytes for FMSPC (12 hex chars)
 #endif
 
-QVL_API Status mapModelToFmspc(const char* model, const tee_attestation_env_t* environment, char fmspc[FMSPC_SIZE]);
+QVL_API Status mapModelToFmspc(const char* model, const ll_qvl_attestation_env_t* environment, char fmspc[FMSPC_SIZE]);
 
 /**
  * This function evaluates the TCB status based on the provided TCB components, PCE SVN, QE SVN, TEE TCB SVNs, and TCB Info.

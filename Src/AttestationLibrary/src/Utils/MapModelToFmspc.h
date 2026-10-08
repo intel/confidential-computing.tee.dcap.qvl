@@ -41,7 +41,7 @@ namespace intel::sgx::dcap {
         const char* fmspcHex;      // Hex string representation
     };
 
-    Status mapModelToFmspc(const char* model, const tee_attestation_env_t* environment, char fmspc[FMSPC_SIZE]);
+    Status mapModelToFmspc(const char* model, const ll_qvl_attestation_env_t* environment, char fmspc[FMSPC_SIZE]);
 } // namespace intel::sgx::dcap
 
 #endif //SGXECDSAATTESTATION_MAPMODELTOFMSPC_H

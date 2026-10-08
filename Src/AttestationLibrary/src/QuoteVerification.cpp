@@ -639,7 +639,7 @@ void sgxAttestationLoggerSetCustomField(const char *key, const char *value)
  *         STATUS_INVALID_PARAM if model or fmspc is null
  *         STATUS_MISSING_PARAMETERS if model string is not in the table
  */
-Status mapModelToFmspc(const char* model, const tee_attestation_env_t* environment, char fmspc[FMSPC_SIZE])
+Status mapModelToFmspc(const char* model, const ll_qvl_attestation_env_t* environment, char fmspc[FMSPC_SIZE])
 {
     return dcap::mapModelToFmspc(model, environment, fmspc);
 }
