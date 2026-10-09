@@ -61,7 +61,7 @@ namespace intel { namespace sgx { namespace dcap
         { "00000000FX06080000000080", "10806F070000" }
     };
 
-    Status mapModelToFmspc(const char* model, const ll_qvl_attestation_env_t* environment, char fmspc[FMSPC_SIZE])
+    Status mapModelToFmspc(const char* model, ll_qvl_attestation_env_t environment, char fmspc[FMSPC_SIZE])
     {
 		#define STEPPING_VALUE_POSITION 9
 
@@ -81,12 +81,8 @@ namespace intel { namespace sgx { namespace dcap
             modelStr[STEPPING_VALUE_POSITION] = 'X';
         }
 
-		ll_qvl_attestation_env_t env = LL_QVL_ATT_ENV_LIV; // Default to LIV if environment is NULL
-		if(environment)
-			env = *environment;
-
         // Search the conversion table
-        const auto& table = (env == LL_QVL_ATT_ENV_SBX) ? MODEL_FMSPC_TABLE_PRE : MODEL_FMSPC_TABLE_PROD;
+        const auto& table = (environment == LL_QVL_ATT_ENV_SBX) ? MODEL_FMSPC_TABLE_PRE : MODEL_FMSPC_TABLE_PROD;
         const auto it = table.find(modelStr);
         if (it == table.end()) {
             LOG_ERROR("Model to FMSPC mapping does not exist");

@@ -524,7 +524,7 @@ QVL_API void sgxAttestationLoggerSetCustomField(const char *key, const char *val
 #define FMSPC_SIZE 6  // 6 bytes for FMSPC (12 hex chars)
 #endif
 
-QVL_API Status mapModelToFmspc(const char* model, const ll_qvl_attestation_env_t* environment, char fmspc[FMSPC_SIZE]);
+QVL_API Status mapModelToFmspc(const char* model, ll_qvl_attestation_env_t environment, char fmspc[FMSPC_SIZE]);
 
 /**
  * This function evaluates the TCB status based on the provided TCB components, PCE SVN, QE SVN, TEE TCB SVNs, and TCB Info.

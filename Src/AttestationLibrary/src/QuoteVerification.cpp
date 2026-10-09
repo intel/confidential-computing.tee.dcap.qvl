@@ -633,13 +633,13 @@ void sgxAttestationLoggerSetCustomField(const char *key, const char *value)
  * the corresponding FMSPC bytes.
  *
  * @param model   Input model string (e.g., "00000000FX060C0000000080")
- * @param environment   Input pointer to environment value (can be nullptr)
+ * @param environment   Input environment value
  * @param fmspc   Output buffer of size FMSPC_SIZE bytes to receive the FMSPC
  * @return STATUS_OK on success
  *         STATUS_INVALID_PARAM if model or fmspc is null
  *         STATUS_MISSING_PARAMETERS if model string is not in the table
  */
-Status mapModelToFmspc(const char* model, const ll_qvl_attestation_env_t* environment, char fmspc[FMSPC_SIZE])
+Status mapModelToFmspc(const char* model, ll_qvl_attestation_env_t environment, char fmspc[FMSPC_SIZE])
 {
     return dcap::mapModelToFmspc(model, environment, fmspc);
 }
