@@ -45,14 +45,22 @@ namespace intel { namespace sgx { namespace dcap
     static const std::unordered_map<std::string, const char*> MODEL_FMSPC_TABLE_PROD = {
         { "00C06FX00000", "B0C06F000000" },
         { "00A06EX40000", "00A06E050000" },
-        { "00A06DX00000", "00A06D080000" }
+        { "00A06DX00000", "00A06D080000" },
+        { "00A06DX10000", "00A06D080000" },
+        { "00A06DX20000", "00A06D080000" },
+        { "00A06DX30000", "00A06D080000" },
+        { "00A06DX40000", "00A06D080000" },
+        { "00A06DX70000", "00A06D080000" }
     };
 
     // Mapping table for preprod 5th and 6th generation platforms
     static const std::unordered_map<std::string, const char*> MODEL_FMSPC_TABLE_PRE = {
+        { "00806FX00000", "10806F070000" },
         { "00C06FX00000", "00C06F000000" },
         { "00A06EX00000", "10A06E040000" },
-        { "00A06DX00000", "00A06D070000" }
+        { "00A06EX40000", "10A06E040000" },
+        { "00A06DX00000", "00A06D070000" },
+        { "00A06DX70000", "00A06D070000" }
     };
 
     Status mapModelToFmspc(const char* model, ll_qvl_attestation_env_t environment, char fmspc[FMSPC_SIZE])
