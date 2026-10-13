@@ -35,7 +35,6 @@
 #include <tuple>
 #include <memory>
 #include <openssl/asn1.h>
-#include <openssl/ssl.h>
 #include <openssl/ec.h>
 #include <openssl/evp.h>
 #include <openssl/err.h>
