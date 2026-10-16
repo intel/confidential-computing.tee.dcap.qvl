@@ -512,11 +512,11 @@ QVL_API void sgxAttestationLoggerSetCustomField(const char *key, const char *val
  * This function maps a given model to its corresponding FMSPC value.
  *
  * @param model The model identifier to be mapped.
- * @param environment The environment identifier to be used for mapping.
+ * @param environment The environment identifier to be used for mapping (LIV, SBX or VAL).
  * @param fmspc A buffer to store the resulting FMSPC value. Must be at least FMSPC_SIZE long.
  * @return Status code of the operation. One of:
  *      - STATUS_OK
- *      - STATUS_INVALID_PARAM
+ *      - STATUS_INVALID_PARAM if model or fmspc is null, or environment is not LIV, SBX or VAL
  *      - STATUS_MISSING_PARAMETERS
  */
 

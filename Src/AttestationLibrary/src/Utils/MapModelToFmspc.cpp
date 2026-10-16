@@ -85,6 +85,13 @@ namespace intel { namespace sgx { namespace dcap
             return STATUS_INVALID_PARAM;
         }
 
+        if (environment != LL_QVL_ATT_ENV_LIV &&
+            environment != LL_QVL_ATT_ENV_SBX &&
+            environment != LL_QVL_ATT_ENV_VAL) {
+            LOG_ERROR("Invalid attestation environment");
+            return STATUS_INVALID_PARAM;
+        }
+
         // Normalize model string to uppercase for comparison
         std::string modelStr(model);
         std::transform(modelStr.begin(), modelStr.end(), modelStr.begin(), ::toupper);

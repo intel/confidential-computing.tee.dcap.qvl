@@ -32,6 +32,7 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <cstring>
+#include <limits>
 #include <OpensslHelpers/Bytes.h>
 #include "SgxEcdsaAttestation/QuoteVerification.h"
 using namespace testing;
@@ -48,6 +49,24 @@ TEST(MapModelToFmspc, ReturnsInvalidParameterWhenFmspcIsNull)
 {
     const ll_qvl_attestation_env_t environment = LL_QVL_ATT_ENV_LIV;
     EXPECT_EQ(STATUS_INVALID_PARAM, mapModelToFmspc("00C06FX00000", environment, nullptr));
+}
+
+TEST(MapModelToFmspc, ReturnsInvalidParameterForUnknownEnvironmentWithoutWritingFmspc)
+{
+    const std::array<int, 3> invalidEnvironments = {
+        static_cast<int>(LL_QVL_ATT_ENV_VAL) + 1,
+        std::numeric_limits<int>::max(),
+        -1
+    };
+
+    for (const int value : invalidEnvironments) {
+        SCOPED_TRACE(value);
+        std::array<char, FMSPC_SIZE> fmspc;
+        fmspc.fill(static_cast<char>(0x5A));
+        const auto environment = static_cast<ll_qvl_attestation_env_t>(value);
+        EXPECT_EQ(STATUS_INVALID_PARAM, mapModelToFmspc("00A06E040000", environment, fmspc.data()));
+        EXPECT_EQ((std::array<char, FMSPC_SIZE>{'Z', 'Z', 'Z', 'Z', 'Z', 'Z'}), fmspc);
+    }
 }
 
 TEST(MapModelToFmspc, ReturnsMissingParametersForUnknownModel)
