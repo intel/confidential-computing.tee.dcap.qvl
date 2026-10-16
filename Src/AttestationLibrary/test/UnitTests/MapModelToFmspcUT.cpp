@@ -70,9 +70,19 @@ TEST(MapModelToFmspc, ReturnsOkAndExpectedBytesForKnownModels)
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06F900000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("B0C06F000000").data(), FMSPC_SIZE));
 
+    // Test with different environments VAL equals to LIV
     environment = LL_QVL_ATT_ENV_VAL;
 
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX00000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("B0C06F000000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX10000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("B0C06F000000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX20000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("B0C06F000000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX70000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("B0C06F000000").data(), FMSPC_SIZE));
 
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06EX40000", environment, fmspc.data()));
@@ -96,9 +106,16 @@ TEST(MapModelToFmspc, ReturnsOkAndExpectedBytesForKnownModels)
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06DX70000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00A06D080000").data(), FMSPC_SIZE));
 
+    // Test with different environment SBX
     environment = LL_QVL_ATT_ENV_SBX;
 
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00806FX00000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("10806F070000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00806FX10000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("10806F070000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00806FX20000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("10806F070000").data(), FMSPC_SIZE));
 
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX00000", environment, fmspc.data()));
@@ -113,13 +130,34 @@ TEST(MapModelToFmspc, ReturnsOkAndExpectedBytesForKnownModels)
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FF00000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00C06F000000").data(), FMSPC_SIZE));
 
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX10000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00C06F000000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX20000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00C06F000000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00C06FX70000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00C06F000000").data(), FMSPC_SIZE));
+
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06EX00000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("10A06E040000").data(), FMSPC_SIZE));
 
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06EX40000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("10A06E040000").data(), FMSPC_SIZE));
 
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06EX70000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("10A06E040000").data(), FMSPC_SIZE));
+
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06DX00000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00A06D070000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06DX10000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00A06D070000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06DX20000", environment, fmspc.data()));
+    EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00A06D070000").data(), FMSPC_SIZE));
+
+    ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06DX40000", environment, fmspc.data()));
     EXPECT_EQ(0, std::memcmp(fmspc.data(), hexStringToBytes("00A06D070000").data(), FMSPC_SIZE));
 
     ASSERT_EQ(STATUS_OK, mapModelToFmspc("00A06DX70000", environment, fmspc.data()));
