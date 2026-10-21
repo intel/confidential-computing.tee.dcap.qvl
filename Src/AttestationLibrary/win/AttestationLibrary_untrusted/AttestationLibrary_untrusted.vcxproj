@@ -51,17 +51,18 @@
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <Import Project="..\..\..\..\QvlPaths.props" />
   <PropertyGroup />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);</IncludePath>
     <OutDir>$(SolutionDir)$(Platform)\$(Configuration)\</OutDir>
-    <IntDir>$(Platform)\$(Configuration)\</IntDir>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
     <TargetName>sgx_dcap_qvl_attestation</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);</IncludePath>
     <OutDir>$(SolutionDir)$(Platform)\$(Configuration)\</OutDir>
-    <IntDir>$(Platform)\$(Configuration)\</IntDir>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
     <TargetName>sgx_dcap_qvl_attestation</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -76,7 +77,7 @@
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <Optimization>Disabled</Optimization>
       <WarningLevel>Level4</WarningLevel>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\QVL/Src/;$(ProjectDir)..\..\QVL/Src/ThirdParty/rapidjson/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include/Utils;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/include/;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/src;$(ProjectDir)..\..\QVL/Src/AttestationParsers/include/;..\Include;$(ProjectDir)..\..\../QuoteGeneration/common/inc/internal;$(ProjectDir)..\..\../QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(ProjectDir)..\..\..\ae\QvE\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(QvlRootDir)Src/;$(QvlRootDir)Src/ThirdParty/rapidjson/include;$(QvlRootDir)Src/AttestationCommons/include;$(QvlRootDir)Src/AttestationCommons/include/Utils;$(QvlRootDir)Src/AttestationLibrary/include/;$(QvlRootDir)Src/AttestationLibrary/src;$(QvlRootDir)Src/AttestationParsers/include/;$(DcapRoot)QuoteVerification\dcap_quoteverify\Include;$(DcapRoot)QuoteGeneration/common/inc/internal;$(DcapRoot)QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(DcapRoot)ae\QvE\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -85,7 +86,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <Optimization>MaxSpeed</Optimization>
       <WarningLevel>Level4</WarningLevel>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\QVL/Src/;$(ProjectDir)..\..\QVL/Src/ThirdParty/rapidjson/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include/Utils;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/include/;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/src;$(ProjectDir)..\..\QVL/Src/AttestationParsers/include/;..\Include;$(ProjectDir)..\..\../QuoteGeneration/common/inc/internal;$(ProjectDir)..\..\../QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(ProjectDir)..\..\..\ae\QvE\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(QvlRootDir)Src/;$(QvlRootDir)Src/ThirdParty/rapidjson/include;$(QvlRootDir)Src/AttestationCommons/include;$(QvlRootDir)Src/AttestationCommons/include/Utils;$(QvlRootDir)Src/AttestationLibrary/include/;$(QvlRootDir)Src/AttestationLibrary/src;$(QvlRootDir)Src/AttestationParsers/include/;$(DcapRoot)QuoteVerification\dcap_quoteverify\Include;$(DcapRoot)QuoteGeneration/common/inc/internal;$(DcapRoot)QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(DcapRoot)ae\QvE\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <PreprocessorDefinitions>SGX_TRUSTED;_WINDOWS;ATTESTATIONLIBRARY_STATIC;ATTESTATIONPARSERS_STATIC</PreprocessorDefinitions>
       <TreatWarningAsError>true</TreatWarningAsError>
@@ -108,7 +109,7 @@
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <Optimization>Disabled</Optimization>
       <WarningLevel>Level4</WarningLevel>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\QVL/Src/;$(ProjectDir)..\..\QVL/Src/ThirdParty/rapidjson/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include/Utils;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/include/;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/src;$(ProjectDir)..\..\QVL/Src/AttestationParsers/include/;..\Include;$(ProjectDir)..\..\../QuoteGeneration/common/inc/internal;$(ProjectDir)..\..\../QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(ProjectDir)..\..\..\ae\QvE\Include;$(SolutionDir)prebuilt\openssl\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(QvlRootDir)Src/;$(QvlRootDir)Src/ThirdParty/rapidjson/include;$(QvlRootDir)Src/AttestationCommons/include;$(QvlRootDir)Src/AttestationCommons/include/Utils;$(QvlRootDir)Src/AttestationLibrary/include/;$(QvlRootDir)Src/AttestationLibrary/src;$(QvlRootDir)Src/AttestationParsers/include/;$(DcapRoot)QuoteVerification\dcap_quoteverify\Include;$(DcapRoot)QuoteGeneration/common/inc/internal;$(DcapRoot)QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(DcapRoot)ae\QvE\Include;$(SolutionDir)prebuilt\openssl\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_WINDOWS;ATTESTATIONLIBRARY_STATIC;ATTESTATIONPARSERS_STATIC</PreprocessorDefinitions>
       <TreatWarningAsError>true</TreatWarningAsError>
       <ControlFlowGuard>Guard</ControlFlowGuard>
@@ -131,7 +132,7 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <Optimization>MaxSpeed</Optimization>
       <WarningLevel>Level4</WarningLevel>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\QVL/Src/;$(ProjectDir)..\..\QVL/Src/ThirdParty/rapidjson/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include;$(ProjectDir)..\..\QVL/Src/AttestationCommons/include/Utils;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/include/;$(ProjectDir)..\..\QVL/Src/AttestationLibrary/src;$(ProjectDir)..\..\QVL/Src/AttestationParsers/include/;..\Include;$(ProjectDir)..\..\../QuoteGeneration/common/inc/internal;$(ProjectDir)..\..\../QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(ProjectDir)..\..\..\ae\QvE\Include;$(SolutionDir)prebuilt\openssl\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(QvlRootDir)Src/;$(QvlRootDir)Src/ThirdParty/rapidjson/include;$(QvlRootDir)Src/AttestationCommons/include;$(QvlRootDir)Src/AttestationCommons/include/Utils;$(QvlRootDir)Src/AttestationLibrary/include/;$(QvlRootDir)Src/AttestationLibrary/src;$(QvlRootDir)Src/AttestationParsers/include/;$(DcapRoot)QuoteVerification\dcap_quoteverify\Include;$(DcapRoot)QuoteGeneration/common/inc/internal;$(DcapRoot)QuoteGeneration/quote_wrapper/common/inc;$(VCToolsInstallDir)\include;$(DcapRoot)ae\QvE\Include;$(SolutionDir)prebuilt\openssl\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;ATTESTATIONLIBRARY_STATIC;ATTESTATIONPARSERS_STATIC;OPENSSL_NO_FILENAMES</PreprocessorDefinitions>
       <TreatWarningAsError>true</TreatWarningAsError>
@@ -179,36 +180,36 @@
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\QVL\Src\AttestationCommons\src\Utils\ByteOperands.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationCommons\src\Utils\GMTime.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationCommons\src\Utils\TimeUtils.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\QuoteVerification.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\QuoteVerification\Quote.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\OpensslHelpers\KeyUtils.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\OpensslHelpers\SignatureVerification.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\OpensslHelpers\DigestUtils.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\QuoteVerification\QuoteStructures.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Utils\MapModelToFmspc.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\Checks\EvaluateTcb.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Utils\StatusPrinter.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\Checks\TcbLevelCheck.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\Checks\TDRelaunchCheck.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\Checks\TdxModuleCheck.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\TCBSigningChain.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\PckCertVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\CommonVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\PckCrlVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\EnclaveReportVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\QuoteVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\TCBInfoVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\BaseVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Verifiers\EnclaveIdentityVerifier.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\CertVerification\X509Constants.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\CertVerification\CertificateChain.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\Utils\JsonParser.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\PckParser\CrlStore.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\PckParser\PckParser.cpp" />
-    <ClCompile Include="..\..\QVL\Src\AttestationLibrary\src\PckParser\PckParserUtils.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationCommons\src\Utils\ByteOperands.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationCommons\src\Utils\GMTime.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationCommons\src\Utils\TimeUtils.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\QuoteVerification.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\QuoteVerification\Quote.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\OpensslHelpers\KeyUtils.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\OpensslHelpers\SignatureVerification.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\OpensslHelpers\DigestUtils.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\QuoteVerification\QuoteStructures.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Utils\MapModelToFmspc.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\Checks\EvaluateTcb.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Utils\StatusPrinter.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\Checks\TcbLevelCheck.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\Checks\TDRelaunchCheck.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\Checks\TdxModuleCheck.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\TCBSigningChain.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\PckCertVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\CommonVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\PckCrlVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\EnclaveReportVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\QuoteVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\TCBInfoVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\BaseVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Verifiers\EnclaveIdentityVerifier.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\CertVerification\X509Constants.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\CertVerification\CertificateChain.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\Utils\JsonParser.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\PckParser\CrlStore.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\PckParser\PckParser.cpp" />
+    <ClCompile Include="$(QvlRootDir)Src\AttestationLibrary\src\PckParser\PckParserUtils.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

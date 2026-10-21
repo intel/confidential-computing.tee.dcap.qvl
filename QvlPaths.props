@@ -1,13 +1,18 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!--
-    Input locations of the QvlCore libraries. Every property is overridable, so the
-    QvlCore projects can be built from another tree (e.g. the QVL repository) by setting
-    these from the consuming build rather than editing the projects.
+    Input locations for the QVL Windows projects. Every property is overridable,
+    so they can be built from another tree by setting these from the consuming
+    build rather than editing the projects.
+
+    DcapRoot is the one input that points outside this repository: these libraries
+    compile against DCAP headers, so it resolves to the DCAP tree that carries this
+    repository as its QuoteVerification\QVL submodule.
   -->
-  <PropertyGroup Label="QvlCorePaths">
-    <DcapRoot Condition="'$(DcapRoot)'==''">$(MSBuildThisFileDirectory)..\</DcapRoot>
-    <QvlSrcDir Condition="'$(QvlSrcDir)'==''">$(DcapRoot)QuoteVerification\QVL\Src\</QvlSrcDir>
-    <QvlCoreSrcDir Condition="'$(QvlCoreSrcDir)'==''">$(DcapRoot)ae\QvE\qve\qvl_core\</QvlCoreSrcDir>
+  <PropertyGroup Label="QvlPaths">
+    <QvlRootDir Condition="'$(QvlRootDir)'==''">$(MSBuildThisFileDirectory)</QvlRootDir>
+    <QvlSrcDir Condition="'$(QvlSrcDir)'==''">$(QvlRootDir)Src\</QvlSrcDir>
+    <QvlCoreSrcDir Condition="'$(QvlCoreSrcDir)'==''">$(QvlRootDir)qvl_core\</QvlCoreSrcDir>
+    <DcapRoot Condition="'$(DcapRoot)'==''">$(QvlRootDir)..\..\</DcapRoot>
   </PropertyGroup>
 </Project>

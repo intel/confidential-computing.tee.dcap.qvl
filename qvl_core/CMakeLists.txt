@@ -1,0 +1,92 @@
+#
+# Copyright(c) 2011-2026 Intel Corporation
+#
+# SPDX-License-Identifier: BSD-3-Clause
+#
+
+cmake_minimum_required(VERSION 3.12)
+
+project(QvlCore CXX)
+
+hunter_add_package(OpenSSL)
+find_package(OpenSSL REQUIRED)
+
+file(GLOB SOURCE_FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/*.h
+)
+
+add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES})
+add_library(${PROJECT_NAME}Static STATIC ${SOURCE_FILES})
+
+set(QVL_CORE_API_INCLUDE ${PROJECT_SOURCE_DIR} CACHE INTERNAL "${PROJECT_NAME} API")
+
+# AttestationLibrary's Quote/CertificateChain/CrlStore headers live under src, not
+# include, so its source directory has to be on the path as well.
+set(QVL_CORE_INCLUDES
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${ATTESTATION_COMMONS_API_INCLUDE}
+        ${ATTESTATION_COMMONS_API_INCLUDE}/Utils
+        ${ATTESTATION_PARSERS_API_INCLUDE}
+        ${ATTESTATION_LIBRARY_API_INCLUDE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../Src/AttestationLibrary/src
+)
+
+foreach(_target ${PROJECT_NAME} ${PROJECT_NAME}Static)
+    target_include_directories(${_target} PUBLIC ${QVL_CORE_INCLUDES})
+    target_include_directories(${_target} SYSTEM PUBLIC ${SGX_SDK}/include)
+    target_link_libraries(${_target} PUBLIC
+            AttestationCommonsStatic
+            AttestationParsersStatic
+            AttestationLibraryStatic
+            rapidjson
+            OpenSSL::SSL
+            OpenSSL::Crypto
+            )
+endforeach()
+
+install(TARGETS ${PROJECT_NAME} DESTINATION lib)
+install(TARGETS ${PROJECT_NAME}Static DESTINATION lib)
+install(FILES qvl_core.h qvl_utils.h qve_logic.h sgx_qve_def.h DESTINATION include)
+
+set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "QvlCore")
+set_target_properties(${PROJECT_NAME}Static PROPERTIES OUTPUT_NAME "QvlCoreStatic")
+
+if(NOT MSVC)
+    set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,--exclude-libs,ALL")
+endif()
+
+######### QVL Enclave related settings #################################################################################
+
+if(BUILD_ENCLAVE)
+
+    add_library(${PROJECT_NAME}StaticEnclave STATIC ${SOURCE_FILES})
+
+    target_include_directories(${PROJECT_NAME}StaticEnclave PUBLIC ${QVL_CORE_INCLUDES})
+
+    target_include_directories(${PROJECT_NAME}StaticEnclave SYSTEM PUBLIC
+            "${SGX_SDK}/include"
+            "${SGX_SDK}/include/tlibc"
+            "${SGX_SDK}/include/libcxx"
+            "${SGX_SDK}/include/stdc++"
+            "${SGX_OPENSSL}/include"
+            )
+
+    target_link_libraries(${PROJECT_NAME}StaticEnclave PUBLIC
+            AttestationCommonsStaticEnclave
+            AttestationParsersStaticEnclave
+            rapidjson
+            )
+
+    target_compile_definitions(${PROJECT_NAME}StaticEnclave PUBLIC SGX_TRUSTED=true)
+
+    target_compile_options(${PROJECT_NAME}StaticEnclave PRIVATE
+            $<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>
+            $<$<COMPILE_LANGUAGE:C>:-nostdinc>
+            )
+
+    install(TARGETS ${PROJECT_NAME}StaticEnclave DESTINATION lib)
+
+endif()
+
+########################################################################################################################

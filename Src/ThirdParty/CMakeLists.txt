@@ -41,3 +41,33 @@ target_include_directories(argtable3 SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/a
 
 # Disable warnings for external library
 set_target_properties(argtable3 PROPERTIES COMPILE_FLAGS "-w")
+
+if(BUILD_QVL_TOKEN)
+    # jwt-cpp is a submodule, consumed pristine. The SGX_JWT patch strips its use
+    # of std::get_time and gmtime, which tlibc does not provide; it is applied to a
+    # build-tree copy so the submodule worktree is never dirtied.
+    set(JWT_CPP_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/jwt-cpp")
+
+    if(NOT EXISTS "${JWT_CPP_SOURCE_DIR}/include/jwt-cpp/jwt.h")
+        message(FATAL_ERROR
+            "BUILD_QVL_TOKEN requires the jwt-cpp submodule. Run:\n"
+            "  git submodule update --init Src/ThirdParty/jwt-cpp")
+    endif()
+    set(JWT_CPP_PATCHED_DIR "${CMAKE_CURRENT_BINARY_DIR}/jwt-cpp-patched")
+
+    find_program(PATCH_EXECUTABLE NAMES patch)
+    if(NOT PATCH_EXECUTABLE)
+        message(FATAL_ERROR "BUILD_QVL_TOKEN requires the 'patch' utility to apply the SGX_JWT patch to jwt-cpp")
+    endif()
+
+    file(REMOVE_RECURSE "${JWT_CPP_PATCHED_DIR}")
+    file(COPY "${JWT_CPP_SOURCE_DIR}/include" DESTINATION "${JWT_CPP_PATCHED_DIR}")
+    execute_process(
+            COMMAND "${PATCH_EXECUTABLE}" -p1 -i "${CMAKE_CURRENT_SOURCE_DIR}/jwt-cpp-sgx.patch"
+            WORKING_DIRECTORY "${JWT_CPP_PATCHED_DIR}"
+            RESULT_VARIABLE JWT_CPP_PATCH_RESULT
+            OUTPUT_VARIABLE JWT_CPP_PATCH_OUTPUT
+            ERROR_VARIABLE JWT_CPP_PATCH_OUTPUT)
+    if(NOT JWT_CPP_PATCH_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to apply the SGX_JWT patch to jwt-cpp:\n${JWT_CPP_PATCH_OUTPUT}")
+    endif()

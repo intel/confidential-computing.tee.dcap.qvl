@@ -1,0 +1,9 @@
+[submodule "Src/ThirdParty/jwt-cpp"]
+	path = Src/ThirdParty/jwt-cpp
+	url = https://github.com/Thalhammer/jwt-cpp.git
+	# Build applies Src/ThirdParty/jwt-cpp-sgx.patch via Src/ThirdParty/CMakeLists.txt,
+	# modifying jwt.h and defaults.h. It is applied to a build-tree copy, so this
+	# checkout is normally left pristine.
+	# ignore = dirty is kept for parity with DCAP, which applies the same patch
+	# in place, so a consumer that does likewise sees no spurious modifications.
+	ignore = dirty

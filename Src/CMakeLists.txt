@@ -15,6 +15,29 @@ option(BUILD_TESTS "Build tests for all components" ON)
 option(BUILD_DOCS "Build doxygen based documentation" OFF)
 option(BUILD_ENCLAVE "Build test sgx enclave and sample app that uses it" OFF)
 option(BUILD_LOGS "Build library with logging support" OFF)
+# QvlCore (L2) and QvlToken (L3) are the only components here that need the SGX
+# SDK headers, so they are off by default to keep the stock build SDK-free.
+option(BUILD_QVL_CORE "Build QvlCore (L2) - requires the SGX SDK headers" OFF)
+option(BUILD_QVL_TOKEN "Build QvlToken (L3) - Linux only, implies BUILD_QVL_CORE" OFF)
+
+if(BUILD_QVL_TOKEN AND NOT BUILD_QVL_CORE)
+	message(STATUS "BUILD_QVL_TOKEN is on: enabling BUILD_QVL_CORE, which it is layered on")
+	set(BUILD_QVL_CORE ON CACHE BOOL "" FORCE)
+endif()
+# MSVC is only defined once project() has run compiler detection, which is far
+# below here, so test the generator instead.
+if(BUILD_QVL_TOKEN AND (MSVC OR CMAKE_GENERATOR MATCHES "Visual Studio"))
+	message(FATAL_ERROR "BUILD_QVL_TOKEN is Linux only: QvlToken's sources are gated behind #ifndef _MSC_VER")
+endif()
+
+# QvlCore needs the SDK's attestation type headers (sgx_qve_header.h, sgx_ql_quote.h)
+# in every flavour, not just the trusted one, so this cannot wait for BUILD_ENCLAVE.
+if(BUILD_QVL_CORE AND NOT BUILD_ENCLAVE)
+	set(SGX_SDK "/opt/intel/sgxsdk" CACHE PATH "SGX SDK location path")
+	if(NOT EXISTS ${SGX_SDK})
+		message(FATAL_ERROR "BUILD_QVL_CORE needs the SGX SDK headers, but the SDK was not found in ${SGX_SDK}. Set -DSGX_SDK=<path>.")
+	endif()
+endif()
 ######### QVL Enclave related settings #################################################################################
 
 if(BUILD_ENCLAVE)
@@ -153,6 +176,12 @@ HunterGate(
 )
 
 project(SgxEcdsaAttestation)
+
+# Authoritative repeat of the early generator check: MSVC is only set once
+# project() has detected the compiler, so this also catches Ninja/NMake.
+if(BUILD_QVL_TOKEN AND MSVC)
+	message(FATAL_ERROR "BUILD_QVL_TOKEN is Linux only: QvlToken's sources are gated behind #ifndef _MSC_VER")
+endif()
 
 include(CTest)
 
@@ -374,6 +403,13 @@ if("${ATTESTATION_PARSERS_ROOT_DIR}" STREQUAL "")
 endif()
 if("${ATTESTATION_LIBRARY_ROOT_DIR}" STREQUAL "")
 	add_subdirectory(AttestationLibrary)
+endif()
+if(BUILD_QVL_CORE)
+	# QvlCore and QvlToken sit at the repo root, one level above Src/
+	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../qvl_core qvl_core)
+endif()
+if(BUILD_QVL_TOKEN)
+	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../qvl_token qvl_token)
 endif()
 if(BUILD_ATTESTATION_APP)
 	add_subdirectory(AttestationApp)

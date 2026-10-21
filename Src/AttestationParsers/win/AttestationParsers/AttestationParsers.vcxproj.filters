@@ -18,73 +18,73 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\ParserUtils.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\ParserUtils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\Validity.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\Validity.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\PckCertificate.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\PckCertificate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\Tcb.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\Tcb.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\Signature.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\Signature.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\DistinguishedName.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\DistinguishedName.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\Certificate.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\Certificate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\Extension.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\Extension.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\OpensslHelpers\OidUtils.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\OpensslHelpers\OidUtils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TcbLevel.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TcbLevel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TcbInfo.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TcbInfo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\JsonParser.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\JsonParser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationCommons\src\Utils\TimeUtils.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationCommons\src\Utils\TimeUtils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\Configuration.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\Configuration.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\PlatformPckCertificate.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\PlatformPckCertificate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\X509\ProcessorPckCertificate.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\X509\ProcessorPckCertificate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TcbComponent.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TcbComponent.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TdxModule.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TdxModule.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TdxModuleIdentity.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TdxModuleIdentity.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TdxModuleTcb.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TdxModuleTcb.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\TdxModuleTcbLevel.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\TdxModuleTcbLevel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\EnclaveIdentity.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\EnclaveIdentity.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\QVL\Src\AttestationParsers\src\Json\IdentityTcbLevel.cpp">
+    <ClCompile Include="$(QvlRootDir)Src\AttestationParsers\src\Json\IdentityTcbLevel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
