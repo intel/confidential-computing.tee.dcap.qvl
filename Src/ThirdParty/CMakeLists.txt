@@ -71,3 +71,8 @@ if(BUILD_QVL_TOKEN)
     if(NOT JWT_CPP_PATCH_RESULT EQUAL 0)
         message(FATAL_ERROR "Failed to apply the SGX_JWT patch to jwt-cpp:\n${JWT_CPP_PATCH_OUTPUT}")
     endif()
+
+    add_library(jwt-cpp INTERFACE)
+    target_include_directories(jwt-cpp SYSTEM INTERFACE "${JWT_CPP_PATCHED_DIR}/include")
+    target_compile_definitions(jwt-cpp INTERFACE SGX_JWT PICOJSON_USE_LOCALE=0)
+endif()
