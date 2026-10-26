@@ -16,8 +16,8 @@ option(BUILD_DOCS "Build doxygen based documentation" OFF)
 option(BUILD_ENCLAVE "Build test sgx enclave and sample app that uses it" OFF)
 option(BUILD_LOGS "Build library with logging support" OFF)
 # QvlCore (L2) and QvlToken (L3) are the only components here that need the SGX
-# SDK headers, so they are off by default to keep the stock build SDK-free.
-option(BUILD_QVL_CORE "Build QvlCore (L2) - requires the SGX SDK headers" OFF)
+# headers, so they are off by default to keep the stock build free of them.
+option(BUILD_QVL_CORE "Build QvlCore (L2) - requires the SGX headers (libsgx-headers or the SGX SDK)" OFF)
 option(BUILD_QVL_TOKEN "Build QvlToken (L3) - Linux only, implies BUILD_QVL_CORE" OFF)
 
 if(BUILD_QVL_TOKEN AND NOT BUILD_QVL_CORE)
@@ -30,13 +30,9 @@ if(BUILD_QVL_TOKEN AND (MSVC OR CMAKE_GENERATOR MATCHES "Visual Studio"))
 	message(FATAL_ERROR "BUILD_QVL_TOKEN is Linux only: QvlToken's sources are gated behind #ifndef _MSC_VER")
 endif()
 
-# QvlCore needs the SDK's attestation type headers (sgx_qve_header.h, sgx_ql_quote.h)
-# in every flavour, not just the trusted one, so this cannot wait for BUILD_ENCLAVE.
+# Only a hint for the untrusted flavour: qvl_core/ also finds the headers system-wide.
 if(BUILD_QVL_CORE AND NOT BUILD_ENCLAVE)
 	set(SGX_SDK "/opt/intel/sgxsdk" CACHE PATH "SGX SDK location path")
-	if(NOT EXISTS ${SGX_SDK})
-		message(FATAL_ERROR "BUILD_QVL_CORE needs the SGX SDK headers, but the SDK was not found in ${SGX_SDK}. Set -DSGX_SDK=<path>.")
-	endif()
 endif()
 ######### QVL Enclave related settings #################################################################################
 
@@ -100,6 +96,10 @@ endif()
 
 set(QVL_BUILD_DIR "${CMAKE_SOURCE_DIR}/Build/${CMAKE_BUILD_TYPE}")
 set(QVL_DIST_DIR "${QVL_BUILD_DIR}/dist")
+# Overridden by the root Makefile's per-flavour trees, so their engine libraries stay apart.
+if(NOT QVL_OUT_DIR)
+	set(QVL_OUT_DIR "${QVL_BUILD_DIR}/out")
+endif()
 
 set(CMAKE_INSTALL_PREFIX ${QVL_DIST_DIR} CACHE PATH "default install path" FORCE )
 
@@ -391,9 +391,9 @@ if(ENABLE_COVERAGE)
 	endif()
 endif()
 
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${QVL_BUILD_DIR}/out/lib)
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${QVL_BUILD_DIR}/out/lib)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${QVL_BUILD_DIR}/out/bin)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${QVL_OUT_DIR}/lib)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${QVL_OUT_DIR}/lib)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${QVL_OUT_DIR}/bin)
 
 # Order matters!
 add_subdirectory(ThirdParty)

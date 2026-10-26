@@ -16,6 +16,9 @@ BUILD_TYPE_LOWER := $(shell echo $(BUILD_TYPE) | tr '[:upper:]' '[:lower:]')
 
 SRC_DIR   := Src
 BUILD_DIR ?= $(SRC_DIR)/cmake-build-$(BUILD_TYPE_LOWER)
+# QvlCore/QvlToken get one tree per flavour, so the two flavours can be built in parallel.
+UNTRUSTED_BUILD_DIR ?= $(SRC_DIR)/cmake-build-$(BUILD_TYPE_LOWER)-untrusted
+TRUSTED_BUILD_DIR   ?= $(SRC_DIR)/cmake-build-$(BUILD_TYPE_LOWER)-trusted
 
 # Where CMake drops the archives and shared objects. Src/CMakeLists.txt derives
 # this from its own source dir, so it is fixed relative to Src/, not BUILD_DIR.
@@ -47,18 +50,34 @@ CMAKE_ARGS := \
 	-DBUILD_LOGS=$(BUILD_LOGS)
 
 # Only forwarded when set, so the CMake defaults stay authoritative otherwise.
+SGX_ARGS :=
 ifdef SGX_SDK
-CMAKE_ARGS += -DSGX_SDK=$(SGX_SDK)
+SGX_ARGS += -DSGX_SDK=$(SGX_SDK)
 endif
 ifdef SGX_OPENSSL
-CMAKE_ARGS += -DSGX_OPENSSL=$(SGX_OPENSSL)
+SGX_ARGS += -DSGX_OPENSSL=$(SGX_OPENSSL)
 endif
 
 CMAKE_EXTRA_ARGS ?=
-CMAKE_ARGS += $(CMAKE_EXTRA_ARGS)
+CMAKE_ARGS += $(SGX_ARGS) $(CMAKE_EXTRA_ARGS)
+
+# Each flavour tree is configured once with every component on, QvlToken included (so it
+# needs the jwt-cpp submodule and patch), and every flavour target then builds from it.
+# BUILD_LOGS and BUILD_DOCS still apply to the untrusted side: they change what the
+# libraries contain or need extra tools. Enclaves support neither.
+QVL_CORE_BUILD_ROOT  := qvl_core/Build
+QVL_TOKEN_BUILD_ROOT := qvl_token/Build
+FLAVOUR_CMAKE_ARGS := \
+	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
+	-DBUILD_QVL_CORE=ON \
+	-DBUILD_QVL_TOKEN=ON \
+	-DQVL_CORE_OUT_DIR=$(abspath $(QVL_CORE_BUILD_ROOT)/$(BUILD_TYPE)) \
+	-DQVL_TOKEN_OUT_DIR=$(abspath $(QVL_TOKEN_BUILD_ROOT)/$(BUILD_TYPE)) \
+	$(SGX_ARGS) $(CMAKE_EXTRA_ARGS)
 
 .PHONY: all build configure install clean \
-        qvl-core qvl-token qvl-core-enclave qvl-token-enclave \
+        configure-untrusted configure-trusted untrusted trusted \
+        qvl-core qvl-token qvl-core-trusted qvl-token-trusted \
         attestation-library attestation-parsers test libdir
 
 all: build
@@ -74,19 +93,34 @@ build: configure
 install: build
 	@cmake --install $(BUILD_DIR) $(if $(PREFIX),--prefix $(PREFIX))
 
-# Component targets. Each builds the static and shared flavour; the enclave
-# flavours are separate because they only exist when BUILD_ENCLAVE is on.
-qvl-core: configure
-	@cmake --build $(BUILD_DIR) --target QvlCore QvlCoreStatic --parallel $(PARALLEL)
+# Builds within one tree are chained, never concurrent: two cmake --build runs in one
+# tree compile the same shared prerequisites at once and corrupt each other's output.
+# Outputs: <component>/Build/$(BUILD_TYPE)/{untrusted,trusted}.
+configure-untrusted:
+	@cmake -S $(SRC_DIR) -B $(UNTRUSTED_BUILD_DIR) $(FLAVOUR_CMAKE_ARGS) -DBUILD_ENCLAVE=OFF \
+		-DBUILD_TESTS=ON -DBUILD_ATTESTATION_APP=ON -DBUILD_DOCS=$(BUILD_DOCS) -DBUILD_LOGS=$(BUILD_LOGS) \
+		-DQVL_OUT_DIR=$(abspath $(SRC_DIR)/Build/$(BUILD_TYPE)/untrusted)
 
-qvl-token: configure
-	@cmake --build $(BUILD_DIR) --target QvlToken QvlTokenStatic --parallel $(PARALLEL)
+configure-trusted:
+	@cmake -S $(SRC_DIR) -B $(TRUSTED_BUILD_DIR) $(FLAVOUR_CMAKE_ARGS) -DBUILD_ENCLAVE=ON \
+		-DBUILD_TESTS=OFF -DBUILD_ATTESTATION_APP=OFF -DBUILD_DOCS=OFF -DBUILD_LOGS=OFF \
+		-DQVL_OUT_DIR=$(abspath $(SRC_DIR)/Build/$(BUILD_TYPE)/trusted)
 
-qvl-core-enclave: configure
-	@cmake --build $(BUILD_DIR) --target QvlCoreStaticEnclave --parallel $(PARALLEL)
+qvl-core: configure-untrusted
+	@cmake --build $(UNTRUSTED_BUILD_DIR) --target QvlCore QvlCoreStatic --parallel $(PARALLEL)
 
-qvl-token-enclave: configure
-	@cmake --build $(BUILD_DIR) --target QvlTokenStaticEnclave --parallel $(PARALLEL)
+qvl-token: qvl-core
+	@cmake --build $(UNTRUSTED_BUILD_DIR) --target QvlToken QvlTokenStatic --parallel $(PARALLEL)
+
+qvl-core-trusted: configure-trusted
+	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlCoreStaticEnclave --parallel $(PARALLEL)
+
+qvl-token-trusted: qvl-core-trusted
+	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlTokenStaticEnclave --parallel $(PARALLEL)
+
+untrusted: qvl-token
+
+trusted: qvl-token-trusted
 
 attestation-library: configure
 	@cmake --build $(BUILD_DIR) --target AttestationLibrary AttestationLibraryStatic --parallel $(PARALLEL)
@@ -103,4 +137,5 @@ libdir:
 	@echo $(abspath $(OUT_LIB_DIR))
 
 clean:
-	@rm -rf $(BUILD_DIR) $(SRC_DIR)/Build $(SRC_DIR)/cmake-build-debug $(SRC_DIR)/cmake-build-release
+	@rm -rf $(BUILD_DIR) $(UNTRUSTED_BUILD_DIR) $(TRUSTED_BUILD_DIR) $(SRC_DIR)/Build $(SRC_DIR)/cmake-build-debug* $(SRC_DIR)/cmake-build-release* \
+		$(QVL_CORE_BUILD_ROOT) $(QVL_TOKEN_BUILD_ROOT)

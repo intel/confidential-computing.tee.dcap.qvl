@@ -37,6 +37,13 @@ install(FILES qvl_token.h DESTINATION include)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "QvlToken")
 set_target_properties(${PROJECT_NAME}Static PROPERTIES OUTPUT_NAME "QvlTokenStatic")
+if(NOT QVL_TOKEN_OUT_DIR)
+    set(QVL_TOKEN_OUT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Build/${CMAKE_BUILD_TYPE})
+endif()
+set_target_properties(${PROJECT_NAME} ${PROJECT_NAME}Static PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY ${QVL_TOKEN_OUT_DIR}/untrusted
+        ARCHIVE_OUTPUT_DIRECTORY ${QVL_TOKEN_OUT_DIR}/untrusted
+        RUNTIME_OUTPUT_DIRECTORY ${QVL_TOKEN_OUT_DIR}/untrusted)
 
 if(NOT MSVC)
     set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,--exclude-libs,ALL")
@@ -64,6 +71,9 @@ if(BUILD_ENCLAVE)
             )
 
     target_compile_definitions(${PROJECT_NAME}StaticEnclave PUBLIC SGX_TRUSTED=true)
+
+    set_target_properties(${PROJECT_NAME}StaticEnclave PROPERTIES
+            ARCHIVE_OUTPUT_DIRECTORY ${QVL_TOKEN_OUT_DIR}/trusted)
 
     target_compile_options(${PROJECT_NAME}StaticEnclave PRIVATE
             $<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>

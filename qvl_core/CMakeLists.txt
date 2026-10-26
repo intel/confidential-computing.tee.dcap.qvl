@@ -11,6 +11,17 @@ project(QvlCore CXX)
 hunter_add_package(OpenSSL)
 find_package(OpenSSL REQUIRED)
 
+# The untrusted flavour needs only the attestation type headers, which libsgx-headers ships too.
+unset(SGX_HEADERS_INCLUDE CACHE)
+find_path(SGX_HEADERS_INCLUDE sgx_qve_header.h HINTS ${SGX_SDK}/include)
+if(NOT SGX_HEADERS_INCLUDE)
+    message(FATAL_ERROR "QvlCore needs the SGX headers: install libsgx-headers, or set -DSGX_SDK=<path>.")
+endif()
+
+if(NOT QVL_CORE_OUT_DIR)
+    set(QVL_CORE_OUT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Build/${CMAKE_BUILD_TYPE})
+endif()
+
 file(GLOB SOURCE_FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/*.h
@@ -34,7 +45,7 @@ set(QVL_CORE_INCLUDES
 
 foreach(_target ${PROJECT_NAME} ${PROJECT_NAME}Static)
     target_include_directories(${_target} PUBLIC ${QVL_CORE_INCLUDES})
-    target_include_directories(${_target} SYSTEM PUBLIC ${SGX_SDK}/include)
+    target_include_directories(${_target} SYSTEM PUBLIC ${SGX_HEADERS_INCLUDE})
     target_link_libraries(${_target} PUBLIC
             AttestationCommonsStatic
             AttestationParsersStatic
@@ -51,6 +62,10 @@ install(FILES qvl_core.h qvl_utils.h qve_logic.h sgx_qve_def.h DESTINATION inclu
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "QvlCore")
 set_target_properties(${PROJECT_NAME}Static PROPERTIES OUTPUT_NAME "QvlCoreStatic")
+set_target_properties(${PROJECT_NAME} ${PROJECT_NAME}Static PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY ${QVL_CORE_OUT_DIR}/untrusted
+        ARCHIVE_OUTPUT_DIRECTORY ${QVL_CORE_OUT_DIR}/untrusted
+        RUNTIME_OUTPUT_DIRECTORY ${QVL_CORE_OUT_DIR}/untrusted)
 
 if(NOT MSVC)
     set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,--exclude-libs,ALL")
@@ -79,6 +94,9 @@ if(BUILD_ENCLAVE)
             )
 
     target_compile_definitions(${PROJECT_NAME}StaticEnclave PUBLIC SGX_TRUSTED=true)
+
+    set_target_properties(${PROJECT_NAME}StaticEnclave PROPERTIES
+            ARCHIVE_OUTPUT_DIRECTORY ${QVL_CORE_OUT_DIR}/trusted)
 
     target_compile_options(${PROJECT_NAME}StaticEnclave PRIVATE
             $<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>
