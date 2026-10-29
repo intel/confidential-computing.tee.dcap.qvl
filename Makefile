@@ -87,7 +87,7 @@ FLAVOUR_CMAKE_ARGS := \
 
 .PHONY: all build configure install clean \
         configure-untrusted configure-trusted untrusted trusted \
-        qvl-core qvl-token qvl-core-trusted qvl-token-trusted \
+        qvl-core qvl-token qvl-core-trusted qvl-token-trusted qvl-core-servtd-attest \
         attestation-library attestation-parsers test libdir
 
 all: build
@@ -127,6 +127,10 @@ qvl-core-trusted: configure-trusted
 
 qvl-token-trusted: qvl-core-trusted
 	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlTokenStaticEnclave --parallel $(PARALLEL)
+
+# Service TD flavour of QvlCore, used instead of qvl-core-trusted; shares the trusted tree.
+qvl-core-servtd-attest: qvl-token-trusted
+	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlCoreStaticServtdAttest --parallel $(PARALLEL)
 
 untrusted: qvl-token
 
