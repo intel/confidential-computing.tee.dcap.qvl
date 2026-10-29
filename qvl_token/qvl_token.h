@@ -46,6 +46,8 @@ extern "C" {
  *        caller. Must be deep copied into the enclave.
  * @param p_user_data[IN] - Optional user data bound into the generated report.
  * @param user_data_size[IN] - Size of the buffer pointed to by p_user_data (in bytes).
+ * @param p_caller_nonce[IN] - Optional. Caller's freshness nonce; if not NULL it is
+ *        emitted as audit.caller_nonce in every entry of the token.
  * @param p_verification_result_token_buffer_size[OUT] - Receives the size of the
  *        produced token, in bytes.
  * @param p_verification_result_token[OUT] - Receives the produced token. Allocated
@@ -74,6 +76,7 @@ quote3_error_t qvl_token_verify_quote_qvt(
     const sgx_ql_qve_collateral_t *p_quote_collateral,
     const uint8_t *p_user_data,
     uint32_t user_data_size,
+    const sgx_quote_nonce_t *p_caller_nonce,
     uint32_t *p_verification_result_token_buffer_size,
     uint8_t **p_verification_result_token,
     const uint8_t *root_pub_key,

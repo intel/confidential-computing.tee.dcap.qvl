@@ -220,6 +220,7 @@ static quote3_error_t token_genrator_internal(std::string json_data, uint8_t **j
 
 static void audit_generator(
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     time_t verification_date,
     rapidjson::Value &obj,
     rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> &allocator)
@@ -231,6 +232,13 @@ static void audit_generator(
     str_requestid.SetString(s_request_id.c_str(), (unsigned int)(s_request_id.length()), allocator);
     if(str_requestid.GetStringLength() != 0){
         obj_plat_audit.AddMember("request_id", str_requestid, allocator);
+    }
+
+    if(p_caller_nonce != NULL){
+        std::string s_caller_nonce = char_to_base64(p_caller_nonce->rand, sizeof(p_caller_nonce->rand));
+        Value str_caller_nonce(kStringType);
+        str_caller_nonce.SetString(s_caller_nonce.c_str(), (unsigned int)(s_caller_nonce.length()), allocator);
+        obj_plat_audit.AddMember("caller_nonce", str_caller_nonce, allocator);
     }
 
     char verifytime_str[TIME_STR_LEN] = {0};
@@ -276,6 +284,7 @@ static quote3_error_t tee_platform_tcb_generator(
     const char *plat_type,
     const char* platform_desc,
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     sgx_ql_qv_result_t qv_result,
     time_t verification_date,
     const uint8_t *p_user_data,
@@ -528,7 +537,7 @@ static quote3_error_t tee_platform_tcb_generator(
         obj_platform.AddMember("certification_data", obj_collateral, allocator);
     }
 
-    audit_generator(request_id, verification_date, obj_platform, allocator);
+    audit_generator(request_id, p_caller_nonce, verification_date, obj_platform, allocator);
 
     obj.PushBack(obj_platform, allocator);
     return TEE_SUCCESS;
@@ -538,6 +547,7 @@ static quote3_error_t tee_platform_tcb_generator(
 static quote3_error_t sgx_enclave_tcb_generator(
     const char *enclave_type,
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     time_t verification_date,
     uint16_t quote_ver,
     const uint8_t *p_quote,
@@ -614,7 +624,7 @@ static quote3_error_t sgx_enclave_tcb_generator(
         obj_enclave.AddMember("measurement", obj_enclave_tcb, allocator);
     }
 
-    audit_generator(request_id, verification_date, obj_enclave, allocator);
+    audit_generator(request_id, p_caller_nonce, verification_date, obj_enclave, allocator);
 
     obj.PushBack(obj_enclave, allocator);
     return TEE_SUCCESS;
@@ -625,6 +635,7 @@ static quote3_error_t sgx_jwt_generator_internal(const char *plat_type,
     const char *enclave_version,
     uint16_t quote_ver,
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     sgx_ql_qv_result_t qv_result,
     time_t verification_date,
     const uint8_t *p_user_data,
@@ -659,6 +670,7 @@ static quote3_error_t sgx_jwt_generator_internal(const char *plat_type,
                 plat_type,
                 TEE_SGX_PLATFORM_DESCRIPTION,
                 request_id,
+                p_caller_nonce,
                 qv_result,
                 verification_date,
                 p_user_data,
@@ -677,6 +689,7 @@ static quote3_error_t sgx_jwt_generator_internal(const char *plat_type,
     dcap_ret = sgx_enclave_tcb_generator(
                 enclave_type,
                 request_id,
+                p_caller_nonce,
                 verification_date,
                 quote_ver,
                 p_quote,
@@ -707,6 +720,7 @@ static void tdx_td_report_generator(
     uint16_t quote_ver,
     uint16_t report_type,
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     time_t verification_date,
     const uint8_t *p_quote,
     rapidjson::Value &obj,
@@ -839,7 +853,7 @@ static void tdx_td_report_generator(
         }
     }
     obj_td_report.AddMember("measurement", obj_td_rep_tcb, allocator);
-    audit_generator(request_id, verification_date, obj_td_report, allocator);
+    audit_generator(request_id, p_caller_nonce, verification_date, obj_td_report, allocator);
     obj.PushBack(obj_td_report, allocator);
     return;
 }
@@ -850,6 +864,7 @@ static quote3_error_t tdx_jwt_generator_internal(uint16_t quote_ver,
     const char *qe_identity_version,
     const char *td_identity_version,
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     sgx_ql_qv_result_t qv_result,
     time_t verification_date,
     const uint8_t *p_user_data,
@@ -887,6 +902,7 @@ static quote3_error_t tdx_jwt_generator_internal(uint16_t quote_ver,
         TEE_TDX10_PALTFORM_TOKEN_UUID,
         TEE_TDX_PLATFORM_DESCRIPTION,
         request_id,
+        p_caller_nonce,
         qv_result,
         verification_date,
         p_user_data,
@@ -903,6 +919,7 @@ static quote3_error_t tdx_jwt_generator_internal(uint16_t quote_ver,
         TEE_TDX15_PALTFORM_TOKEN_UUID,
         TEE_TDX_PLATFORM_DESCRIPTION,
         request_id,
+        p_caller_nonce,
         qv_result,
         verification_date,
         p_user_data,
@@ -922,6 +939,7 @@ static quote3_error_t tdx_jwt_generator_internal(uint16_t quote_ver,
     //Generate QE Identity
     intel::dcap::qvl_token::internal::tdx_qe_identity_generator(
         request_id,
+        p_caller_nonce,
         verification_date,
         p_supplemental_data,
         tdx_jwt_array,
@@ -932,6 +950,7 @@ static quote3_error_t tdx_jwt_generator_internal(uint16_t quote_ver,
         quote_ver,
         report_type,
         request_id,
+        p_caller_nonce,
         verification_date,
         p_quote,
         tdx_jwt_array,
@@ -1052,6 +1071,7 @@ quote3_error_t  qvl_token_verify_quote_qvt(
     const sgx_ql_qve_collateral_t *p_quote_collateral,
     const uint8_t *p_user_data,
     uint32_t user_data_size,
+    const sgx_quote_nonce_t *p_caller_nonce,
     uint32_t *p_verification_result_token_buffer_size,
     uint8_t **p_verification_result_token,
     const uint8_t *root_pub_key,
@@ -1163,8 +1183,8 @@ quote3_error_t  qvl_token_verify_quote_qvt(
         return dcap_ret;
     }
 
-    unsigned char rand_nonce[REQUEST_ID_LEN] = {0};
-    if(!RAND_bytes(rand_nonce, REQUEST_ID_LEN))
+    unsigned char request_id[REQUEST_ID_LEN] = {0};
+    if(!RAND_bytes(request_id, REQUEST_ID_LEN))
     {
         free(supp_data.p_data);
         return TEE_ERROR_UNEXPECTED;
@@ -1220,7 +1240,8 @@ quote3_error_t  qvl_token_verify_quote_qvt(
                 TEE_SGX_PALTFORM_TOKEN_UUID, TEE_SGX_PLATFORM_TOKEN_VER,
                 TEE_SGX_ENCLAVE_TOKEN_UUID, TEE_SGX_ENCLAVE_TOKEN_VER,
                 quote_ver,
-                reinterpret_cast<const char*>(rand_nonce),
+                reinterpret_cast<const char*>(request_id),
+                p_caller_nonce,
                 quote_verification_result,
                 current_time,
                 p_user_data,
@@ -1238,7 +1259,8 @@ quote3_error_t  qvl_token_verify_quote_qvt(
                 TEE_TDX_PLATFORM_TOKEN_VER,
                 TEE_TDX_QE_IDENTITY_TOKEN_VER,
                 TEE_TDX_TD_IDENTITY_TOKEN_VER,
-                reinterpret_cast<const char*>(rand_nonce),
+                reinterpret_cast<const char*>(request_id),
+                p_caller_nonce,
                 quote_verification_result,
                 current_time,
                 p_user_data,
@@ -1275,6 +1297,7 @@ namespace intel::dcap::qvl_token::internal {
 // generate qe identity
 void tdx_qe_identity_generator(
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     time_t verification_date,
     const sgx_ql_qv_supplemental_t *p_supplemental_data,
     rapidjson::Value &obj,
@@ -1340,7 +1363,7 @@ void tdx_qe_identity_generator(
     }
 
     obj_qe_identity.AddMember("measurement", obj_qe_iden_tcb, allocator);
-    audit_generator(request_id, verification_date, obj_qe_identity, allocator);
+    audit_generator(request_id, p_caller_nonce, verification_date, obj_qe_identity, allocator);
     obj.PushBack(obj_qe_identity, allocator);
     return;
 }

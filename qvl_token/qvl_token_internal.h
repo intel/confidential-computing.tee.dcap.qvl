@@ -7,6 +7,7 @@
 #define QVL_TOKEN_INTERNAL_H
 
 #include <time.h>
+#include <sgx_quote.h>
 #include <sgx_qve_header.h>
 #include "rapidjson/document.h"
 
@@ -14,7 +15,8 @@ namespace intel::dcap::qvl_token::internal {
 /**
  * Append the TDX QE Identity entry of the QVT result token to obj.
  *
- * @param request_id[IN] - REQUEST_ID_LEN bytes of request nonce.
+ * @param request_id[IN] - REQUEST_ID_LEN bytes of request ID.
+ * @param p_caller_nonce[IN] - Optional. If not NULL, emitted as audit.caller_nonce.
  * @param verification_date[IN] - Verification time recorded in the audit section.
  * @param p_supplemental_data[IN] - Optional. If NULL, the measurement section is left empty.
  * @param obj[IN/OUT] - JSON array the entry is pushed onto.
@@ -22,6 +24,7 @@ namespace intel::dcap::qvl_token::internal {
  */
 void tdx_qe_identity_generator(
     const char *request_id,
+    const sgx_quote_nonce_t *p_caller_nonce,
     time_t verification_date,
     const sgx_ql_qv_supplemental_t *p_supplemental_data,
     rapidjson::Value &obj,
