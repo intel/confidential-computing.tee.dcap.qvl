@@ -39,8 +39,17 @@ BUILD_ATTESTATION_APP ?= ON
 BUILD_DOCS            ?= OFF
 BUILD_LOGS            ?= OFF
 
+# WERROR=0: don't turn compiler warnings into errors (drops the blanket -Werror),
+# e.g. for a distribution build with a newer compiler. Default 1 keeps the strict
+# behavior. Forwarded to the WERROR option in Src/CMakeLists.txt. See README.md.
+WERROR      ?= 1
+ifneq ($(words $(WERROR))-$(filter-out 0 1,$(WERROR)),1-)
+  $(error WERROR must be 0 or 1, got '$(WERROR)')
+endif
+
 CMAKE_ARGS := \
 	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
+	-DWERROR=$(WERROR) \
 	-DBUILD_QVL_CORE=$(BUILD_QVL_CORE) \
 	-DBUILD_QVL_TOKEN=$(BUILD_QVL_TOKEN) \
 	-DBUILD_ENCLAVE=$(BUILD_ENCLAVE) \
@@ -69,6 +78,7 @@ QVL_CORE_BUILD_ROOT  := qvl_core/Build
 QVL_TOKEN_BUILD_ROOT := qvl_token/Build
 FLAVOUR_CMAKE_ARGS := \
 	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
+	-DWERROR=$(WERROR) \
 	-DBUILD_QVL_CORE=ON \
 	-DBUILD_QVL_TOKEN=ON \
 	-DQVL_CORE_OUT_DIR=$(abspath $(QVL_CORE_BUILD_ROOT)/$(BUILD_TYPE)) \

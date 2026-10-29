@@ -92,6 +92,7 @@ git submodule update --init Src/ThirdParty/jwt-cpp
 | `BUILD_ATTESTATION_APP` | Build the sample app; engine build only | `ON` |
 | `BUILD_LOGS` | Logging in the untrusted libraries | `OFF` |
 | `BUILD_DOCS` | Doxygen documentation; needs doxygen | `OFF` |
+| `WERROR` | `1` builds with `-Werror`; `0` keeps warnings as warnings, e.g. for a distribution build with a newer compiler | `1` |
 | `SGX_SDK` | Intel&reg; SGX SDK installation. Untrusted builds also find `libsgx-headers` on the system include path | `/opt/intel/sgxsdk` |
 | `SGX_OPENSSL` | Intel&reg; SGX SSL installation; trusted builds only | `/opt/intel/sgxssl` |
 

@@ -30,6 +30,7 @@ It is used by Quote Verification Library.
 | BUILD_DOCS | Enable/Disable building of the doxygen based documentation | OFF |
 | BUILD_ENCLAVE | Enable/Disable building of test SGX enclave that uses Quote Verification Library as part of sample app (Linux only, requires Intel SGX SDK and Intel SGX SSL) | OFF |
 | BUILD_LOGS | Enable/disable logging capabilities in Quote Verification Library. It is not supported inside enclave. | OFF |
+| WERROR | Treat compiler warnings as errors (`-Werror`, GCC/Clang only). Turn off for builds with a newer compiler that emits new warnings. | ON |
 
 ### Linux
 Requirements:

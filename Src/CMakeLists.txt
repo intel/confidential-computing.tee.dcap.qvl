@@ -15,6 +15,7 @@ option(BUILD_TESTS "Build tests for all components" ON)
 option(BUILD_DOCS "Build doxygen based documentation" OFF)
 option(BUILD_ENCLAVE "Build test sgx enclave and sample app that uses it" OFF)
 option(BUILD_LOGS "Build library with logging support" OFF)
+option(WERROR "Treat compiler warnings as errors (blanket -Werror, GCC/Clang only)" ON)
 # QvlCore (L2) and QvlToken (L3) are the only components here that need the SGX
 # headers, so they are off by default to keep the stock build free of them.
 option(BUILD_QVL_CORE "Build QvlCore (L2) - requires the SGX headers (libsgx-headers or the SGX SDK)" OFF)
@@ -276,7 +277,6 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU
 	set(CMAKE_C_FLAGS
 			"-fpic"                         #Position Independent Execution (PIE)
 			"-fstack-protector-strong"      #stack-based buffer overrun detection
-			"-Werror"                       #make all warnings into errors
 			"-Wall"                         #enable all warnings
 			"-Wextra"
 			"-pthread"
@@ -299,6 +299,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU
 			"-Wredundant-decls"
 			"-D_GLIBCXX_ASSERTIONS"
 			)
+	if(WERROR)
+		list(APPEND CMAKE_C_FLAGS "-Werror")  #make all warnings into errors
+	endif()
 	if(NOT DEFINED SANITIZE_FLAGS)
 		set(SANITIZE_FLAGS
 				"-Wl,-z,relro" "-Wl,-z,now" #data relocation and protection (RELRO)
