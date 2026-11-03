@@ -53,53 +53,57 @@ Dependencies
 
 Build
 -------
-The [`Makefile`](Makefile) at the repository root drives the CMake build of all three layers.
+The [`Makefile`](Makefile) at the repository root is the build interface for consumers such as Intel&reg; DCAP.
+It builds each component in the flavour the consumer links it into, as a static archive:
 
-#### Engine
+| Target | Archive | Contains | Linked into |
+| --- | --- | --- | --- |
+| `qvl_core_untrusted` | `libqvl_core_untrusted.a` | QvlCore and the engine | A host library, such as `libsgx_dcap_quoteverify.so` |
+| `qvl_core_trusted` | `libqvl_core_trusted.a` | QvlCore and the engine | An enclave, such as the QvE |
+| `qvl_core_servtd` | `libqvl_core_servtd.a` | QvlCore with its Service TD part, and the engine | The Service TD attestation library (`libservtd_attest.a`) |
+| `qvl_token_untrusted` | `libqvl_token_untrusted.a` | QvlToken only | A host library, together with `libqvl_core_untrusted.a` |
+| `qvl_token_trusted` | `libqvl_token_trusted.a` | QvlToken only | An enclave, together with `libqvl_core_trusted.a` |
 
-`make` builds the engine, its tests and the sample app; `make test` also runs the tests.
-Libraries are written to `Src/Build/<BUILD_TYPE>/out/lib`, which `make libdir` prints.
+No engine library is linked separately.
+QvlToken builds on QvlCore: a `qvl_token_*` target also builds the `qvl_core_*` archive of its flavour, and on the link line the QvlToken archive goes first.
+`make` with no target builds the untrusted and trusted flavours.
+`make -s --no-print-directory qvl_include_dirs` prints the public include directories.
 
-#### QvlCore and QvlToken
+#### Build prerequisites
 
-Each component is built in an untrusted and a trusted flavour.
-The two flavours use separate CMake build trees, so they can be built in parallel.
+1. Untrusted flavour: the Intel&reg; SGX headers, from the SDK or `libsgx-headers`, and OpenSSL.
+2. Trusted flavour: the Intel&reg; SGX SDK and Intel&reg; SGX SSL.
+3. Service TD flavour: the Intel&reg; SGX SDK source tree, built with `make servtd_attest`, and Intel&reg; SGX SSL built for the Service TD.
+4. QvlToken: `patch` and the jwt-cpp submodule, unless `JWT_CPP_INC_PATH` points at an already patched copy. The build stops if the jwt-cpp headers it uses are not patched.
 
-| Target | Builds |
-| --- | --- |
-| `make untrusted` | QvlCore and QvlToken, shared and static |
-| `make trusted` | QvlCore and QvlToken, static, for linking into an enclave |
-| `make qvl-core` / `make qvl-token` | One component of the untrusted flavour |
-| `make qvl-core-trusted` / `make qvl-token-trusted` | One component of the trusted flavour |
-
-Libraries are written to `<component>/Build/<BUILD_TYPE>/untrusted` and `<component>/Build/<BUILD_TYPE>/trusted`.
-The engine libraries they link against go to `Src/Build/<BUILD_TYPE>/untrusted/lib` and `Src/Build/<BUILD_TYPE>/trusted/lib`.
-
-The untrusted flavour needs the Intel&reg; SGX headers, from `libsgx-headers` or the SDK.
-The trusted flavour needs the Intel&reg; SGX SDK and Intel&reg; SGX SSL.
-Both flavours configure QvlToken, so they also need `patch` and the jwt-cpp submodule:
-
-```bash
-git submodule update --init Src/ThirdParty/jwt-cpp
-```
+   ```bash
+   git submodule update --init Src/ThirdParty/jwt-cpp
+   ```
 
 #### Variables
 
+A consumer passes its own compiler flags and the include paths of the headers that are not part of QVL.
+QVL adds only its own include paths, and `-DSERVTD_ATTEST` for the Service TD flavour.
+The flags apply to whichever flavour is built, so build one flavour per `make` call when passing them.
+Without them, each flavour uses defaults that are enough for a standalone build.
+
 | Variable | Description | Default |
 | --- | --- | :---: |
-| `BUILD_TYPE` | `Release` or `Debug` | `Release` |
-| `BUILD_TESTS` | Build the engine's unit and integration tests; engine build only | `ON` |
-| `BUILD_ATTESTATION_APP` | Build the sample app; engine build only | `ON` |
-| `BUILD_LOGS` | Logging in the untrusted libraries | `OFF` |
-| `BUILD_DOCS` | Doxygen documentation; needs doxygen | `OFF` |
-| `WERROR` | `1` builds with `-Werror`; `0` keeps warnings as warnings, e.g. for a distribution build with a newer compiler | `1` |
-| `SGX_SDK` | Intel&reg; SGX SDK installation. Untrusted builds also find `libsgx-headers` on the system include path | `/opt/intel/sgxsdk` |
-| `SGX_OPENSSL` | Intel&reg; SGX SSL installation; trusted builds only | `/opt/intel/sgxssl` |
+| `OUT_DIR` | Where the archives go; objects go to `$(OUT_DIR)/obj/<flavour>` | `Build` |
+| `SGX_COMMON_CXXFLAGS` | Compiler flags for every flavour | Per flavour |
+| `ENCLAVE_CXXFLAGS` | Additional compiler flags for the trusted and Service TD flavours | Per flavour |
+| `QVL_EXTERNAL_INC` | Include flags for headers outside QVL: Intel&reg; SGX SDK, Intel&reg; SGX SSL or OpenSSL, the consumer's own | Per flavour |
+| `JWT_CPP_INC_PATH` | jwt-cpp `include` directory, already patched with [`jwt-cpp-sgx.patch`](Src/ThirdParty/jwt-cpp-sgx.patch) | A patched copy in `OUT_DIR` |
+| `DEBUG` | `1` for an unoptimized debug build; default flags only | `0` |
+| `MITIGATION_CFLAGS` | LVI mitigation flags for the trusted and Service TD flavours; default flags only | Empty |
+| `SGX_SDK` | Intel&reg; SGX SDK installation; default include paths only | `/opt/intel/sgxsdk` |
+| `SGXSSL_PACKAGE_PATH` | Intel&reg; SGX SSL package; default include paths only | `/opt/intel/sgxssl` |
+| `SERVTD_ATTEST_LINUX_TRUNK_ROOT_PATH` | Intel&reg; SGX SDK source tree; default Service TD include paths only | None |
 
-For example:
+For example, a standalone build:
 
 ```bash
-make -j SGX_SDK=/opt/intel/sgxsdk SGX_OPENSSL=/opt/intel/sgxssl untrusted trusted
+make -j SGX_SDK=/opt/intel/sgxsdk SGXSSL_PACKAGE_PATH=/opt/intel/sgxssl
 ```
 
 QvlCore also has MSBuild projects for its trusted and untrusted flavours under [`qvl_core/win/`](qvl_core/win).

@@ -97,7 +97,7 @@ endif()
 
 set(QVL_BUILD_DIR "${CMAKE_SOURCE_DIR}/Build/${CMAKE_BUILD_TYPE}")
 set(QVL_DIST_DIR "${QVL_BUILD_DIR}/dist")
-# Overridden by the root Makefile's per-flavour trees, so their engine libraries stay apart.
+# Overridable, so per-flavour build trees keep their engine libraries apart.
 if(NOT QVL_OUT_DIR)
 	set(QVL_OUT_DIR "${QVL_BUILD_DIR}/out")
 endif()

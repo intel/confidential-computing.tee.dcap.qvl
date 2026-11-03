@@ -4,152 +4,232 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
-# Passthrough from Make to QVL's CMake build.
+# Make interface for building QvlCore and QvlToken into a consumer such as DCAP.
+# The targets and the variables a caller passes are described under "Build" in README.md.
 #
-# Consumers (DCAP among them) drive the build through these targets rather than
-# globbing Src/ and compiling QVL's sources with their own rules. The layered
-# components are off by default, so a bare `make` here builds stock QVL exactly
-# as `Src/release` always did.
+# These targets don't use the CMake build: they compile with the Make rules carried over from DCAP,
+# so the binaries stay identical to what DCAP built itself. Turning them into a thin wrapper around
+# CMake is left to a follow-up.
 
-BUILD_TYPE ?= Release
-BUILD_TYPE_LOWER := $(shell echo $(BUILD_TYPE) | tr '[:upper:]' '[:lower:]')
+QVL_ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
-SRC_DIR   := Src
-BUILD_DIR ?= $(SRC_DIR)/cmake-build-$(BUILD_TYPE_LOWER)
-# QvlCore/QvlToken get one tree per flavour, so the two flavours can be built in parallel.
-UNTRUSTED_BUILD_DIR ?= $(SRC_DIR)/cmake-build-$(BUILD_TYPE_LOWER)-untrusted
-TRUSTED_BUILD_DIR   ?= $(SRC_DIR)/cmake-build-$(BUILD_TYPE_LOWER)-trusted
+OUT_DIR ?= $(QVL_ROOT)/Build
+override OUT_DIR := $(abspath $(OUT_DIR))
+OBJ_DIR := $(OUT_DIR)/obj
+GEN_DIR := $(OUT_DIR)/gen
 
-# Where CMake drops the archives and shared objects. Src/CMakeLists.txt derives
-# this from its own source dir, so it is fixed relative to Src/, not BUILD_DIR.
-OUT_LIB_DIR := $(SRC_DIR)/Build/$(BUILD_TYPE)/out/lib
-DIST_DIR    := $(SRC_DIR)/Build/$(BUILD_TYPE)/dist
+ENGINE_DIR  := $(QVL_ROOT)/Src
+ATT_LIB     := $(ENGINE_DIR)/AttestationLibrary
+ATT_PARSERS := $(ENGINE_DIR)/AttestationParsers
+ATT_COMMONS := $(ENGINE_DIR)/AttestationCommons
+CORE_DIR    := $(QVL_ROOT)/qvl_core
+TOKEN_DIR   := $(QVL_ROOT)/qvl_token
 
-PARALLEL ?= $(shell nproc 2>/dev/null || echo 4)
+.DELETE_ON_ERROR:
+.PHONY: all qvl_core_untrusted qvl_token_untrusted qvl_core_trusted qvl_token_trusted qvl_core_servtd \
+        qvl_include_dirs clean FORCE
 
-# Defaults chosen so the stock build is unchanged: the layered components and the
-# enclave flavour are opt-in, everything else keeps the value Src/CMakeLists.txt
-# and Src/release already use. Consumers that want a lean build (DCAP does) pass
-# BUILD_TESTS=OFF BUILD_ATTESTATION_APP=OFF explicitly.
-BUILD_QVL_CORE        ?= OFF
-BUILD_QVL_TOKEN       ?= OFF
-BUILD_ENCLAVE         ?= OFF
-BUILD_TESTS           ?= ON
-BUILD_ATTESTATION_APP ?= ON
-BUILD_DOCS            ?= OFF
-BUILD_LOGS            ?= OFF
+all: qvl_core_untrusted qvl_token_untrusted qvl_core_trusted qvl_token_trusted
 
-# WERROR=0: don't turn compiler warnings into errors (drops the blanket -Werror),
-# e.g. for a distribution build with a newer compiler. Default 1 keeps the strict
-# behavior. Forwarded to the WERROR option in Src/CMakeLists.txt. See README.md.
-WERROR      ?= 1
-ifneq ($(words $(WERROR))-$(filter-out 0 1,$(WERROR)),1-)
-  $(error WERROR must be 0 or 1, got '$(WERROR)')
+# --- Sources -------------------------------------------------------------------
+
+LIB_SRCS    := $(sort $(wildcard $(ATT_LIB)/src/*.cpp) $(wildcard $(ATT_LIB)/src/*/*.cpp) \
+                      $(wildcard $(ATT_LIB)/src/*/*/*.cpp) $(wildcard $(ATT_COMMONS)/src/Utils/*.cpp))
+PARSER_SRCS := $(sort $(wildcard $(ATT_PARSERS)/src/*.cpp) $(wildcard $(ATT_PARSERS)/src/*/*.cpp))
+CORE_SRCS   := $(CORE_DIR)/qve_logic.cpp $(CORE_DIR)/qvl_core.cpp $(CORE_DIR)/qvl_utils.cpp
+SERVTD_SRCS := $(CORE_SRCS) $(CORE_DIR)/qvl_core_servtd.cpp
+TOKEN_SRCS  := $(TOKEN_DIR)/qvl_token.cpp $(TOKEN_DIR)/qvl_token_utils.cpp
+EC_KEY_SRC  := $(TOKEN_DIR)/ec_key.cpp
+
+objs = $(patsubst $(QVL_ROOT)/%.cpp,$(OBJ_DIR)/$(1)/%.o,$(2))
+
+# --- Include paths -------------------------------------------------------------
+
+JWT_CPP_DIR := $(ENGINE_DIR)/ThirdParty/jwt-cpp
+ifeq ($(origin JWT_CPP_INC_PATH),undefined)
+JWT_CPP_INC_PATH := $(OUT_DIR)/jwt-cpp/include
+JWT_CPP_DEP      := $(JWT_CPP_INC_PATH)/jwt-cpp/jwt.h
 endif
 
-CMAKE_ARGS := \
-	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	-DWERROR=$(WERROR) \
-	-DBUILD_QVL_CORE=$(BUILD_QVL_CORE) \
-	-DBUILD_QVL_TOKEN=$(BUILD_QVL_TOKEN) \
-	-DBUILD_ENCLAVE=$(BUILD_ENCLAVE) \
-	-DBUILD_TESTS=$(BUILD_TESTS) \
-	-DBUILD_ATTESTATION_APP=$(BUILD_ATTESTATION_APP) \
-	-DBUILD_DOCS=$(BUILD_DOCS) \
-	-DBUILD_LOGS=$(BUILD_LOGS)
+LIB_INC    := -I$(ATT_COMMONS)/include -I$(ATT_COMMONS)/include/Utils -I$(ATT_LIB)/include -I$(ATT_LIB)/src \
+              -I$(ATT_PARSERS)/include -I$(ENGINE_DIR)/ThirdParty/rapidjson/include -I$(GEN_DIR)
+PARSER_INC := -I$(ATT_COMMONS)/include -I$(ATT_COMMONS)/include/Utils -I$(ENGINE_DIR) -I$(ATT_PARSERS)/include \
+              -I$(ATT_PARSERS)/src -I$(ATT_LIB)/include -isystem$(ENGINE_DIR)/ThirdParty/rapidjson/include
+CORE_INC   := -I$(CORE_DIR) -I$(CORE_DIR)/include -I$(TOKEN_DIR)
+JWT_INC    := -isystem$(JWT_CPP_INC_PATH)
 
-# Only forwarded when set, so the CMake defaults stay authoritative otherwise.
-SGX_ARGS :=
-ifdef SGX_SDK
-SGX_ARGS += -DSGX_SDK=$(SGX_SDK)
+VERSION_H       := $(GEN_DIR)/Version/Version.h
+ATT_LIB_VERSION := $(shell sed -n 's/^set(VERSION "\(.*\)")$$/\1/p' $(ATT_LIB)/CMakeLists.txt)
+
+INCLUDE_DIRS := $(CORE_DIR) $(CORE_DIR)/include $(TOKEN_DIR) $(ATT_COMMONS)/include $(ATT_LIB)/include \
+                $(ATT_PARSERS)/include $(ENGINE_DIR)/ThirdParty/rapidjson/include
+
+# --- Default flags, for a standalone build --------------------------------------
+
+DEBUG               ?= 0
+SGX_SDK             ?= /opt/intel/sgxsdk
+SGXSSL_PACKAGE_PATH ?= /opt/intel/sgxssl
+
+ifeq ($(DEBUG),1)
+DEFAULT_OPT_FLAGS := -O0 -ggdb -DDEBUG -UNDEBUG
+else
+DEFAULT_OPT_FLAGS := -O2 -D_FORTIFY_SOURCE=2 -UDEBUG -DNDEBUG
 endif
-ifdef SGX_OPENSSL
-SGX_ARGS += -DSGX_OPENSSL=$(SGX_OPENSSL)
+# CET instrumentation (-fcf-protection) and the LVI mitigation in MITIGATION_CFLAGS don't mix.
+DEFAULT_CXXFLAGS := -m64 $(DEFAULT_OPT_FLAGS) -std=c++17 -ffunction-sections -fdata-sections \
+                    -fstack-protector-strong -fstack-clash-protection $(if $(MITIGATION_CFLAGS),,-fcf-protection) \
+                    -D_GLIBCXX_ASSERTIONS -Wall -Wextra -Wnon-virtual-dtor
+DEFAULT_ENCLAVE_CXXFLAGS := -ffreestanding -nostdinc -nostdinc++ -fvisibility=hidden -fno-strict-overflow \
+                            -fno-delete-null-pointer-checks $(MITIGATION_CFLAGS) \
+                            -DSGX_TRUSTED -DSGX_JWT -DPICOJSON_USE_LOCALE=0
+
+SERVTD_SDK_SRC = $(or $(SERVTD_ATTEST_LINUX_TRUNK_ROOT_PATH),$(error qvl_core_servtd needs \
+                 SERVTD_ATTEST_LINUX_TRUNK_ROOT_PATH, the SGX SDK source tree built for servtd_attest))
+
+qvl_core_untrusted qvl_token_untrusted: SGX_COMMON_CXXFLAGS ?= $(DEFAULT_CXXFLAGS) -g -fPIC -USGX_TRUSTED
+qvl_core_untrusted qvl_token_untrusted: QVL_EXTERNAL_INC ?= -I$(SGX_SDK)/include
+
+qvl_core_trusted qvl_token_trusted qvl_core_servtd: SGX_COMMON_CXXFLAGS ?= $(DEFAULT_CXXFLAGS)
+qvl_core_trusted qvl_token_trusted: ENCLAVE_CXXFLAGS ?= $(DEFAULT_ENCLAVE_CXXFLAGS) -fpie -fpic
+qvl_core_trusted qvl_token_trusted: QVL_EXTERNAL_INC ?= -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tlibc \
+                                    -I$(SGX_SDK)/include/libcxx -isystem$(SGXSSL_PACKAGE_PATH)/include
+qvl_core_servtd: ENCLAVE_CXXFLAGS ?= $(DEFAULT_ENCLAVE_CXXFLAGS) -fPIC
+qvl_core_servtd: QVL_EXTERNAL_INC ?= -I$(SERVTD_SDK_SRC)/common/inc -I$(SERVTD_SDK_SRC)/common/inc/tlibc \
+                                     -I$(SERVTD_SDK_SRC)/sdk/tlibcxx/include -isystem$(SGXSSL_PACKAGE_PATH)/include
+
+# --- Objects -------------------------------------------------------------------
+
+untrusted_FLAGS = $(SGX_COMMON_CXXFLAGS)
+trusted_FLAGS   = $(SGX_COMMON_CXXFLAGS) $(ENCLAVE_CXXFLAGS)
+servtd_FLAGS    = -DSERVTD_ATTEST $(SGX_COMMON_CXXFLAGS) $(ENCLAVE_CXXFLAGS)
+
+U_LIB_OBJS    := $(call objs,untrusted,$(LIB_SRCS))
+U_PARSER_OBJS := $(call objs,untrusted,$(PARSER_SRCS))
+U_CORE_OBJS   := $(call objs,untrusted,$(CORE_SRCS))
+U_TOKEN_OBJS  := $(call objs,untrusted,$(TOKEN_SRCS))
+
+T_LIB_OBJS    := $(call objs,trusted,$(LIB_SRCS))
+T_PARSER_OBJS := $(call objs,trusted,$(PARSER_SRCS))
+T_CORE_OBJS   := $(call objs,trusted,$(CORE_SRCS))
+T_TOKEN_OBJS  := $(call objs,trusted,$(TOKEN_SRCS))
+T_EC_KEY_OBJ  := $(call objs,trusted,$(EC_KEY_SRC))
+
+S_LIB_OBJS    := $(call objs,servtd,$(LIB_SRCS))
+S_PARSER_OBJS := $(call objs,servtd,$(PARSER_SRCS))
+S_CORE_OBJS   := $(call objs,servtd,$(SERVTD_SRCS))
+
+$(U_LIB_OBJS):    OBJ_CXXFLAGS = $(untrusted_FLAGS) $(QVL_EXTERNAL_INC) $(LIB_INC)
+$(U_PARSER_OBJS): OBJ_CXXFLAGS = $(untrusted_FLAGS) $(QVL_EXTERNAL_INC) $(PARSER_INC)
+$(U_CORE_OBJS):   OBJ_CXXFLAGS = $(untrusted_FLAGS) $(QVL_EXTERNAL_INC) $(CORE_INC) $(LIB_INC)
+$(U_TOKEN_OBJS):  OBJ_CXXFLAGS = $(untrusted_FLAGS) $(QVL_EXTERNAL_INC) $(CORE_INC) $(LIB_INC) $(JWT_INC)
+
+$(T_LIB_OBJS):    OBJ_CXXFLAGS = $(trusted_FLAGS) $(QVL_EXTERNAL_INC) $(LIB_INC)
+$(T_PARSER_OBJS): OBJ_CXXFLAGS = $(trusted_FLAGS) $(QVL_EXTERNAL_INC) $(PARSER_INC)
+$(T_CORE_OBJS):   OBJ_CXXFLAGS = $(trusted_FLAGS) $(QVL_EXTERNAL_INC) $(CORE_INC) $(LIB_INC) -I$(ENGINE_DIR)
+$(T_TOKEN_OBJS):  OBJ_CXXFLAGS = $(trusted_FLAGS) $(QVL_EXTERNAL_INC) $(CORE_INC) $(LIB_INC) $(JWT_INC) -I$(ENGINE_DIR)
+# Without SGX_COMMON_CXXFLAGS, as the QvE build has always compiled it.
+$(T_EC_KEY_OBJ):  OBJ_CXXFLAGS = $(ENCLAVE_CXXFLAGS) $(QVL_EXTERNAL_INC) $(CORE_INC) $(LIB_INC) $(JWT_INC)
+
+$(S_LIB_OBJS):    OBJ_CXXFLAGS = $(servtd_FLAGS) $(QVL_EXTERNAL_INC) $(LIB_INC)
+$(S_PARSER_OBJS): OBJ_CXXFLAGS = $(servtd_FLAGS) $(QVL_EXTERNAL_INC) $(PARSER_INC)
+$(S_CORE_OBJS):   OBJ_CXXFLAGS = $(servtd_FLAGS) $(QVL_EXTERNAL_INC) $(CORE_INC) $(LIB_INC) -I$(ENGINE_DIR)
+
+$(U_TOKEN_OBJS) $(T_TOKEN_OBJS) $(T_EC_KEY_OBJ): | jwt_cpp_check
+
+.PHONY: jwt_cpp_check
+jwt_cpp_check: | $(JWT_CPP_DEP)
+	@grep -qs SGX_JWT $(JWT_CPP_INC_PATH)/jwt-cpp/jwt.h || { echo "error: $(JWT_CPP_INC_PATH)/jwt-cpp/jwt.h" \
+		"is missing or not patched with Src/ThirdParty/jwt-cpp-sgx.patch" >&2; exit 1; }
+
+ALL_OBJS := $(U_LIB_OBJS) $(U_PARSER_OBJS) $(U_CORE_OBJS) $(U_TOKEN_OBJS) \
+            $(T_LIB_OBJS) $(T_PARSER_OBJS) $(T_CORE_OBJS) $(T_TOKEN_OBJS) $(T_EC_KEY_OBJ) \
+            $(S_LIB_OBJS) $(S_PARSER_OBJS) $(S_CORE_OBJS)
+-include $(ALL_OBJS:.o=.d)
+
+# Rewritten only when the flavour's compiler or flags change, which rebuilds its objects.
+FLAGS_SIG = $(CXX) $($*_FLAGS) $(QVL_EXTERNAL_INC) $(JWT_CPP_INC_PATH)
+$(addsuffix /.flags,$(addprefix $(OBJ_DIR)/,untrusted trusted servtd)): $(OBJ_DIR)/%/.flags: FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' '$(subst ','\'',$(FLAGS_SIG))' | cmp -s - $@ || printf '%s\n' '$(subst ','\'',$(FLAGS_SIG))' > $@
+
+define compile_cxx
+@mkdir -p $(@D)
+@$(CXX) $(OBJ_CXXFLAGS) -MD -MP -c $< -o $@
+@echo "CXX  <=  $<"
+endef
+
+$(OBJ_DIR)/untrusted/%.o: $(QVL_ROOT)/%.cpp $(OBJ_DIR)/untrusted/.flags | $(VERSION_H)
+	$(compile_cxx)
+
+$(OBJ_DIR)/trusted/%.o: $(QVL_ROOT)/%.cpp $(OBJ_DIR)/trusted/.flags | $(VERSION_H)
+	$(compile_cxx)
+
+$(OBJ_DIR)/servtd/%.o: $(QVL_ROOT)/%.cpp $(OBJ_DIR)/servtd/.flags | $(VERSION_H)
+	$(compile_cxx)
+
+# What AttestationLibrary/CMakeLists.txt generates with configure_file() in a CMake build.
+$(VERSION_H): $(ATT_LIB)/templates/Version.h.in $(ATT_LIB)/CMakeLists.txt
+	@mkdir -p $(@D)
+	@sed 's/@VERSION@/$(ATT_LIB_VERSION)/' $< > $@
+	@echo "GEN  =>  $@"
+
+ifdef JWT_CPP_DEP
+# Patched like Src/ThirdParty/CMakeLists.txt does, into a copy; the submodule stays pristine.
+$(JWT_CPP_DEP): $(JWT_CPP_DIR)/include/jwt-cpp/jwt.h $(ENGINE_DIR)/ThirdParty/jwt-cpp-sgx.patch
+	@rm -rf $(OUT_DIR)/jwt-cpp
+	@mkdir -p $(OUT_DIR)/jwt-cpp
+	@cp -R $(JWT_CPP_DIR)/include $(OUT_DIR)/jwt-cpp/
+	@patch -s -p1 -d $(OUT_DIR)/jwt-cpp -i $(ENGINE_DIR)/ThirdParty/jwt-cpp-sgx.patch
+	@echo "GEN  =>  $(OUT_DIR)/jwt-cpp"
+
+$(JWT_CPP_DIR)/include/jwt-cpp/jwt.h:
+	$(error jwt-cpp submodule missing, run: git submodule update --init Src/ThirdParty/jwt-cpp)
 endif
 
-CMAKE_EXTRA_ARGS ?=
-CMAKE_ARGS += $(SGX_ARGS) $(CMAKE_EXTRA_ARGS)
+# --- Archives ------------------------------------------------------------------
 
-# Each flavour tree is configured once with every component on, QvlToken included (so it
-# needs the jwt-cpp submodule and patch), and every flavour target then builds from it.
-# BUILD_LOGS and BUILD_DOCS still apply to the untrusted side: they change what the
-# libraries contain or need extra tools. Enclaves support neither.
-QVL_CORE_BUILD_ROOT  := qvl_core/Build
-QVL_TOKEN_BUILD_ROOT := qvl_token/Build
-FLAVOUR_CMAKE_ARGS := \
-	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	-DWERROR=$(WERROR) \
-	-DBUILD_QVL_CORE=ON \
-	-DBUILD_QVL_TOKEN=ON \
-	-DQVL_CORE_OUT_DIR=$(abspath $(QVL_CORE_BUILD_ROOT)/$(BUILD_TYPE)) \
-	-DQVL_TOKEN_OUT_DIR=$(abspath $(QVL_TOKEN_BUILD_ROOT)/$(BUILD_TYPE)) \
-	$(SGX_ARGS) $(CMAKE_EXTRA_ARGS)
+U_CORE_LIB  := $(OUT_DIR)/libqvl_core_untrusted.a
+U_TOKEN_LIB := $(OUT_DIR)/libqvl_token_untrusted.a
+T_CORE_LIB  := $(OUT_DIR)/libqvl_core_trusted.a
+T_TOKEN_LIB := $(OUT_DIR)/libqvl_token_trusted.a
+S_CORE_LIB  := $(OUT_DIR)/libqvl_core_servtd.a
 
-.PHONY: all build configure install clean \
-        configure-untrusted configure-trusted untrusted trusted \
-        qvl-core qvl-token qvl-core-trusted qvl-token-trusted qvl-core-servtd-attest \
-        attestation-library attestation-parsers test libdir
+# Quick append rather than replace: JsonParser.o is in both AttestationLibrary and AttestationParsers.
+define archive
+@rm -f $@
+@$(AR) qcsD $@ $^
+@echo "AR   =>  $@"
+endef
 
-all: build
+$(U_CORE_LIB): $(U_CORE_OBJS) $(U_LIB_OBJS) $(U_PARSER_OBJS)
+	$(archive)
 
-# Re-run every time: the option values are Make variables, so a stale cache would
-# silently keep the previous configuration.
-configure:
-	@cmake -S $(SRC_DIR) -B $(BUILD_DIR) $(CMAKE_ARGS)
+$(U_TOKEN_LIB): $(U_TOKEN_OBJS)
+	$(archive)
 
-build: configure
-	@cmake --build $(BUILD_DIR) --parallel $(PARALLEL)
+$(T_CORE_LIB): $(T_CORE_OBJS) $(T_LIB_OBJS) $(T_PARSER_OBJS)
+	$(archive)
 
-install: build
-	@cmake --install $(BUILD_DIR) $(if $(PREFIX),--prefix $(PREFIX))
+$(T_TOKEN_LIB): $(T_TOKEN_OBJS) $(T_EC_KEY_OBJ)
+	$(archive)
 
-# Builds within one tree are chained, never concurrent: two cmake --build runs in one
-# tree compile the same shared prerequisites at once and corrupt each other's output.
-# Outputs: <component>/Build/$(BUILD_TYPE)/{untrusted,trusted}.
-configure-untrusted:
-	@cmake -S $(SRC_DIR) -B $(UNTRUSTED_BUILD_DIR) $(FLAVOUR_CMAKE_ARGS) -DBUILD_ENCLAVE=OFF \
-		-DBUILD_TESTS=ON -DBUILD_ATTESTATION_APP=ON -DBUILD_DOCS=$(BUILD_DOCS) -DBUILD_LOGS=$(BUILD_LOGS) \
-		-DQVL_OUT_DIR=$(abspath $(SRC_DIR)/Build/$(BUILD_TYPE)/untrusted)
+$(S_CORE_LIB): $(S_CORE_OBJS) $(S_LIB_OBJS) $(S_PARSER_OBJS)
+	$(archive)
 
-configure-trusted:
-	@cmake -S $(SRC_DIR) -B $(TRUSTED_BUILD_DIR) $(FLAVOUR_CMAKE_ARGS) -DBUILD_ENCLAVE=ON \
-		-DBUILD_TESTS=OFF -DBUILD_ATTESTATION_APP=OFF -DBUILD_DOCS=OFF -DBUILD_LOGS=OFF \
-		-DQVL_OUT_DIR=$(abspath $(SRC_DIR)/Build/$(BUILD_TYPE)/trusted)
+# --- Targets -------------------------------------------------------------------
 
-qvl-core: configure-untrusted
-	@cmake --build $(UNTRUSTED_BUILD_DIR) --target QvlCore QvlCoreStatic --parallel $(PARALLEL)
+qvl_core_untrusted: $(U_CORE_LIB)
 
-qvl-token: qvl-core
-	@cmake --build $(UNTRUSTED_BUILD_DIR) --target QvlToken QvlTokenStatic --parallel $(PARALLEL)
+qvl_token_untrusted: qvl_core_untrusted $(U_TOKEN_LIB)
 
-qvl-core-trusted: configure-trusted
-	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlCoreStaticEnclave --parallel $(PARALLEL)
+qvl_core_trusted: $(T_CORE_LIB)
 
-qvl-token-trusted: qvl-core-trusted
-	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlTokenStaticEnclave --parallel $(PARALLEL)
+qvl_token_trusted: qvl_core_trusted $(T_TOKEN_LIB)
 
-# Service TD flavour of QvlCore, used instead of qvl-core-trusted; shares the trusted tree.
-qvl-core-servtd-attest: qvl-token-trusted
-	@cmake --build $(TRUSTED_BUILD_DIR) --target QvlCoreStaticServtdAttest --parallel $(PARALLEL)
+qvl_core_servtd: $(S_CORE_LIB)
 
-untrusted: qvl-token
-
-trusted: qvl-token-trusted
-
-attestation-library: configure
-	@cmake --build $(BUILD_DIR) --target AttestationLibrary AttestationLibraryStatic --parallel $(PARALLEL)
-
-attestation-parsers: configure
-	@cmake --build $(BUILD_DIR) --target AttestationParsers AttestationParsersStatic --parallel $(PARALLEL)
-
-test: configure
-	@cmake --build $(BUILD_DIR) --parallel $(PARALLEL)
-	@ctest --test-dir $(BUILD_DIR) --output-on-failure
-
-# So a consumer's Makefile can locate the artefacts without hardcoding the layout.
-libdir:
-	@echo $(abspath $(OUT_LIB_DIR))
+qvl_include_dirs:
+	@echo $(INCLUDE_DIRS)
 
 clean:
-	@rm -rf $(BUILD_DIR) $(UNTRUSTED_BUILD_DIR) $(TRUSTED_BUILD_DIR) $(SRC_DIR)/Build $(SRC_DIR)/cmake-build-debug* $(SRC_DIR)/cmake-build-release* \
-		$(QVL_CORE_BUILD_ROOT) $(QVL_TOKEN_BUILD_ROOT)
+	@rm -rf $(OBJ_DIR) $(GEN_DIR) $(OUT_DIR)/jwt-cpp $(U_CORE_LIB) $(U_TOKEN_LIB) $(T_CORE_LIB) $(T_TOKEN_LIB) $(S_CORE_LIB)
