@@ -51,8 +51,9 @@ JWT_CPP_INC_PATH := $(OUT_DIR)/jwt-cpp/include
 JWT_CPP_DEP      := $(JWT_CPP_INC_PATH)/jwt-cpp/jwt.h
 endif
 
-LIB_INC    := -I$(ATT_COMMONS)/include -I$(ATT_COMMONS)/include/Utils -I$(ATT_LIB)/include -I$(ATT_LIB)/src \
-              -I$(ATT_PARSERS)/include -I$(ENGINE_DIR)/ThirdParty/rapidjson/include -I$(GEN_DIR)
+# GEN_DIR before AttestationLibrary/src, where a CMake build leaves its own, possibly stale, Version/Version.h.
+LIB_INC    := -I$(ATT_COMMONS)/include -I$(ATT_COMMONS)/include/Utils -I$(ATT_LIB)/include -I$(GEN_DIR) \
+              -I$(ATT_LIB)/src -I$(ATT_PARSERS)/include -I$(ENGINE_DIR)/ThirdParty/rapidjson/include
 PARSER_INC := -I$(ATT_COMMONS)/include -I$(ATT_COMMONS)/include/Utils -I$(ENGINE_DIR) -I$(ATT_PARSERS)/include \
               -I$(ATT_PARSERS)/src -I$(ATT_LIB)/include -isystem$(ENGINE_DIR)/ThirdParty/rapidjson/include
 CORE_INC   := -I$(CORE_DIR) -I$(CORE_DIR)/include -I$(TOKEN_DIR)
@@ -146,8 +147,8 @@ ALL_OBJS := $(U_LIB_OBJS) $(U_PARSER_OBJS) $(U_CORE_OBJS) $(U_TOKEN_OBJS) \
             $(S_LIB_OBJS) $(S_PARSER_OBJS) $(S_CORE_OBJS)
 -include $(ALL_OBJS:.o=.d)
 
-# Rewritten only when the flavour's compiler or flags change, which rebuilds its objects.
-FLAGS_SIG = $(CXX) $($*_FLAGS) $(QVL_EXTERNAL_INC) $(JWT_CPP_INC_PATH)
+# Rewritten only when the flavour's compiler, flags or include paths change, which rebuilds its objects.
+FLAGS_SIG = $(CXX) $($*_FLAGS) $(QVL_EXTERNAL_INC) $(JWT_CPP_INC_PATH) $(LIB_INC) $(PARSER_INC) $(CORE_INC)
 $(addsuffix /.flags,$(addprefix $(OBJ_DIR)/,untrusted trusted servtd)): $(OBJ_DIR)/%/.flags: FORCE
 	@mkdir -p $(@D)
 	@printf '%s\n' '$(subst ','\'',$(FLAGS_SIG))' | cmp -s - $@ || printf '%s\n' '$(subst ','\'',$(FLAGS_SIG))' > $@
@@ -175,7 +176,9 @@ $(VERSION_H): $(ATT_LIB)/templates/Version.h.in $(ATT_LIB)/CMakeLists.txt
 
 ifdef JWT_CPP_DEP
 # Patched like Src/ThirdParty/CMakeLists.txt does, into a copy; the submodule stays pristine.
-$(JWT_CPP_DEP): $(JWT_CPP_DIR)/include/jwt-cpp/jwt.h $(ENGINE_DIR)/ThirdParty/jwt-cpp-sgx.patch
+# The directories too: their timestamps change when a header is added or removed.
+$(JWT_CPP_DEP): $(JWT_CPP_DIR)/include/jwt-cpp/jwt.h $(shell find $(JWT_CPP_DIR)/include 2>/dev/null) \
+               $(ENGINE_DIR)/ThirdParty/jwt-cpp-sgx.patch
 	@rm -rf $(OUT_DIR)/jwt-cpp
 	@mkdir -p $(OUT_DIR)/jwt-cpp
 	@cp -R $(JWT_CPP_DIR)/include $(OUT_DIR)/jwt-cpp/
