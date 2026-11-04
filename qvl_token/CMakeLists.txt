@@ -49,6 +49,10 @@ if(NOT MSVC)
     set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,--exclude-libs,ALL")
 endif()
 
+if(BUILD_TESTS)
+    add_subdirectory(test)
+endif()
+
 ######### QVL Enclave related settings #################################################################################
 
 if(BUILD_ENCLAVE)

@@ -785,7 +785,7 @@ quote3_error_t qve_set_quote_supplemental_data(const Quote &quote,
         supplemental_data->pce_id = *(chain_pck_cert->getPceId().data());
 
         x509::SgxType tmp_sgx_type = chain_pck_cert->getSgxType();
-        if (tmp_sgx_type > UINT8_MAX) {
+        if (static_cast<int>(tmp_sgx_type) > UINT8_MAX) {
             ret = SGX_QL_ERROR_UNEXPECTED;
             break;
         }

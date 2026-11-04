@@ -80,7 +80,7 @@ T parseBytesLE(const uint8_t *raw, size_t offset = 0)
     for(size_t i = offset, pos = SIZE - 1; i < offset + SIZE; ++i, --pos)
     {
         const size_t op = (SIZE - 1 - pos) * 8;
-        ret |= static_cast<T>(raw[i]) << op;
+        ret = static_cast<T>(ret | (static_cast<T>(raw[i]) << op));
     }
 
     return ret;

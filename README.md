@@ -108,4 +108,7 @@ make -j SGX_SDK=/opt/intel/sgxsdk SGXSSL_PACKAGE_PATH=/opt/intel/sgxssl
 
 QvlCore also has MSBuild projects for its trusted and untrusted flavours under [`qvl_core/win/`](qvl_core/win).
 
+The unit tests of QvlCore and QvlToken, in `qvl_core/test` and `qvl_token/test`, build with the engine's CMake build as `QvlCore_UT` and `QvlToken_UT` when `BUILD_TESTS` is on together with `BUILD_QVL_CORE` and `BUILD_QVL_TOKEN`, for example `./runUT -DBUILD_QVL_TOKEN=ON` in `Src`.
+On Windows, QvlCore's tests build from [`qvl_core/win/QvlCore_test`](qvl_core/win/QvlCore_test).
+
 See [`Src/README.md`](Src/README.md) for the engine's CMake options, requirements, tests, code coverage and the Windows build.

@@ -75,6 +75,11 @@ if(NOT MSVC)
     set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,--exclude-libs,ALL")
 endif()
 
+# On Windows, the tests build from win/QvlCore_test instead.
+if(BUILD_TESTS AND NOT MSVC)
+    add_subdirectory(test)
+endif()
+
 ######### QVL Enclave related settings #################################################################################
 
 if(BUILD_ENCLAVE)
