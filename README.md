@@ -36,6 +36,7 @@ Three layers (L1, L2, L3), lowest first:
 | L3 | [`qvl_token/`](qvl_token) | QvlToken: the attestation token pathway, layered on QvlCore |
 
 QvlCore and QvlToken expose C linkage and avoid C++ constructs in their public headers, so they can be included from C and C++ alike.
+Their public headers are in `qvl_core/include` and `qvl_token/include`; the headers next to the sources are internal.
 
 > [!IMPORTANT]
 > The engine's sources are temporarily kept in `Src/` to preserve source layout compatibility with existing callers.
@@ -67,7 +68,7 @@ It builds each component in the flavour the consumer links it into, as a static 
 No engine library is linked separately.
 QvlToken builds on QvlCore: a `qvl_token_*` target also builds the `qvl_core_*` archive of its flavour, and on the link line the QvlToken archive goes first.
 `make` with no target builds the untrusted and trusted flavours.
-`make -s --no-print-directory qvl_include_dirs` prints the public include directories.
+`make -s --no-print-directory qvl_include_dirs` prints the public include directories: `qvl_core/include`, `qvl_token/include` and the engine API directory `qvl_core.h` uses.
 
 #### Build prerequisites
 
@@ -82,8 +83,8 @@ QvlToken builds on QvlCore: a `qvl_token_*` target also builds the `qvl_core_*` 
 
 #### Variables
 
-A consumer passes its own compiler flags and the include paths of the headers that are not part of QVL.
-QVL adds only its own include paths, and `-DSERVTD_ATTEST` for the Service TD flavour.
+A consumer passes its own compiler flags and where the Intel&reg; SGX SDK and OpenSSL or Intel&reg; SGX SSL are.
+QVL derives the include paths from those locations, adds its own, and `-DSERVTD_ATTEST` for the Service TD flavour.
 The flags apply to whichever flavour is built, so build one flavour per `make` call when passing them.
 Without them, each flavour uses defaults that are enough for a standalone build.
 
@@ -92,13 +93,13 @@ Without them, each flavour uses defaults that are enough for a standalone build.
 | `OUT_DIR` | Where the archives go; objects go to `$(OUT_DIR)/obj/<flavour>` | `Build` |
 | `SGX_COMMON_CXXFLAGS` | Compiler flags for every flavour | Per flavour |
 | `ENCLAVE_CXXFLAGS` | Additional compiler flags for the trusted and Service TD flavours | Per flavour |
-| `QVL_EXTERNAL_INC` | Include flags for headers outside QVL: Intel&reg; SGX SDK, Intel&reg; SGX SSL or OpenSSL, the consumer's own | Per flavour |
 | `JWT_CPP_INC_PATH` | jwt-cpp `include` directory, already patched with [`jwt-cpp-sgx.patch`](Src/ThirdParty/jwt-cpp-sgx.patch) | A patched copy in `OUT_DIR` |
 | `DEBUG` | `1` for an unoptimized debug build; default flags only | `0` |
 | `MITIGATION_CFLAGS` | LVI mitigation flags for the trusted and Service TD flavours; default flags only | Empty |
-| `SGX_SDK` | Intel&reg; SGX SDK installation; default include paths only | `/opt/intel/sgxsdk` |
-| `SGXSSL_PACKAGE_PATH` | Intel&reg; SGX SSL package; default include paths only | `/opt/intel/sgxssl` |
-| `SERVTD_ATTEST_LINUX_TRUNK_ROOT_PATH` | Intel&reg; SGX SDK source tree; default Service TD include paths only | None |
+| `SGX_SDK` | Intel&reg; SGX SDK installation, or the `libsgx-headers` prefix for the untrusted flavour | `/opt/intel/sgxsdk` |
+| `OPENSSL_INCLUDE_DIR` | OpenSSL include directory for the untrusted flavour | The compiler's |
+| `SGXSSL_PACKAGE_PATH` | Intel&reg; SGX SSL package, for the trusted and Service TD flavours | `/opt/intel/sgxssl` |
+| `SERVTD_ATTEST_LINUX_TRUNK_ROOT_PATH` | Intel&reg; SGX SDK source tree, for the Service TD flavour | None |
 
 For example, a standalone build:
 

@@ -33,22 +33,25 @@ list(REMOVE_ITEM SOURCE_FILES ${SERVTD_SOURCE_FILES})
 add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES})
 add_library(${PROJECT_NAME}Static STATIC ${SOURCE_FILES})
 
-set(QVL_CORE_API_INCLUDE ${PROJECT_SOURCE_DIR} CACHE INTERNAL "${PROJECT_NAME} API")
+set(QVL_CORE_API_INCLUDE ${PROJECT_SOURCE_DIR}/include CACHE INTERNAL "${PROJECT_NAME} API")
 
+# Public: QvlCore's include/ and the engine API header qvl_core.h includes.
+set(QVL_CORE_PUBLIC_INCLUDES
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${ATTESTATION_LIBRARY_API_INCLUDE}
+)
 # AttestationLibrary's Quote/CertificateChain/CrlStore headers live under src, not
 # include, so its source directory has to be on the path as well.
 set(QVL_CORE_INCLUDES
+        ${QVL_CORE_PUBLIC_INCLUDES}
         ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${ATTESTATION_COMMONS_API_INCLUDE}
-        ${ATTESTATION_COMMONS_API_INCLUDE}/Utils
         ${ATTESTATION_PARSERS_API_INCLUDE}
-        ${ATTESTATION_LIBRARY_API_INCLUDE}
         ${CMAKE_CURRENT_SOURCE_DIR}/../Src/AttestationLibrary/src
 )
 
 foreach(_target ${PROJECT_NAME} ${PROJECT_NAME}Static)
-    target_include_directories(${_target} PUBLIC ${QVL_CORE_INCLUDES})
+    target_include_directories(${_target} PUBLIC ${QVL_CORE_PUBLIC_INCLUDES} PRIVATE ${QVL_CORE_INCLUDES})
     target_include_directories(${_target} SYSTEM PUBLIC ${SGX_HEADERS_INCLUDE})
     target_link_libraries(${_target} PUBLIC
             AttestationCommonsStatic
@@ -62,7 +65,8 @@ endforeach()
 
 install(TARGETS ${PROJECT_NAME} DESTINATION lib)
 install(TARGETS ${PROJECT_NAME}Static DESTINATION lib)
-install(FILES qvl_core.h qvl_utils.h qve_logic.h sgx_qve_def.h include/qvl_core_servtd.h DESTINATION include)
+install(FILES include/qvl_core.h include/sgx_qve_def.h include/qvl_core_servtd.h include/qvl_intel_root_pub_key.h
+        DESTINATION include)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "QvlCore")
 set_target_properties(${PROJECT_NAME}Static PROPERTIES OUTPUT_NAME "QvlCoreStatic")
@@ -86,7 +90,7 @@ if(BUILD_ENCLAVE)
 
     add_library(${PROJECT_NAME}StaticEnclave STATIC ${SOURCE_FILES})
 
-    target_include_directories(${PROJECT_NAME}StaticEnclave PUBLIC ${QVL_CORE_INCLUDES})
+    target_include_directories(${PROJECT_NAME}StaticEnclave PUBLIC ${QVL_CORE_PUBLIC_INCLUDES} PRIVATE ${QVL_CORE_INCLUDES})
 
     target_include_directories(${PROJECT_NAME}StaticEnclave SYSTEM PUBLIC
             "${SGX_SDK}/include"
@@ -117,7 +121,7 @@ if(BUILD_ENCLAVE)
     # Service TD (servtd_attest) flavour: QvlCore plus the Service TD rendering.
     add_library(${PROJECT_NAME}StaticServtdAttest STATIC ${SOURCE_FILES} ${SERVTD_SOURCE_FILES})
 
-    target_include_directories(${PROJECT_NAME}StaticServtdAttest PUBLIC ${QVL_CORE_INCLUDES})
+    target_include_directories(${PROJECT_NAME}StaticServtdAttest PUBLIC ${QVL_CORE_PUBLIC_INCLUDES} PRIVATE ${QVL_CORE_INCLUDES})
 
     target_include_directories(${PROJECT_NAME}StaticServtdAttest SYSTEM PUBLIC
             "${SGX_SDK}/include"

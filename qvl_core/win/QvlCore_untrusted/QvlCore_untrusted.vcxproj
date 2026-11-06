@@ -197,7 +197,7 @@
     <ClInclude Include="$(QvlCoreSrcDir)include\qvl_intel_root_pub_key.h" />
     <ClInclude Include="$(QvlCoreSrcDir)qve_logic.h" />
     <ClInclude Include="$(QvlCoreSrcDir)qvl_compat_mem_s.h" />
-    <ClInclude Include="$(QvlCoreSrcDir)qvl_core.h" />
+    <ClInclude Include="$(QvlCoreSrcDir)include\qvl_core.h" />
     <ClInclude Include="$(QvlCoreSrcDir)qvl_core_internal.h" />
     <ClInclude Include="$(QvlCoreSrcDir)qvl_utils.h" />
     <ClInclude Include="$(QvlCoreSrcDir)qvl_verify_details.h" />

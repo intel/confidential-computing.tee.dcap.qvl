@@ -19,10 +19,12 @@ file(GLOB SOURCE_FILES
 add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES})
 add_library(${PROJECT_NAME}Static STATIC ${SOURCE_FILES})
 
-set(QVL_TOKEN_API_INCLUDE ${PROJECT_SOURCE_DIR} CACHE INTERNAL "${PROJECT_NAME} API")
+set(QVL_TOKEN_API_INCLUDE ${PROJECT_SOURCE_DIR}/include CACHE INTERNAL "${PROJECT_NAME} API")
 
+# QvlToken builds on QvlCore's internals, which QvlCore keeps private.
 foreach(_target ${PROJECT_NAME} ${PROJECT_NAME}Static)
-    target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+            PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_PROPERTY:QvlCoreStatic,INCLUDE_DIRECTORIES>)
     target_link_libraries(${_target} PUBLIC
             QvlCoreStatic
             jwt-cpp
@@ -33,7 +35,7 @@ endforeach()
 
 install(TARGETS ${PROJECT_NAME} DESTINATION lib)
 install(TARGETS ${PROJECT_NAME}Static DESTINATION lib)
-install(FILES qvl_token.h DESTINATION include)
+install(FILES include/qvl_token.h DESTINATION include)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "QvlToken")
 set_target_properties(${PROJECT_NAME}Static PROPERTIES OUTPUT_NAME "QvlTokenStatic")
@@ -59,7 +61,8 @@ if(BUILD_ENCLAVE)
 
     add_library(${PROJECT_NAME}StaticEnclave STATIC ${SOURCE_FILES})
 
-    target_include_directories(${PROJECT_NAME}StaticEnclave PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(${PROJECT_NAME}StaticEnclave PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+            PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_PROPERTY:QvlCoreStaticEnclave,INCLUDE_DIRECTORIES>)
 
     target_include_directories(${PROJECT_NAME}StaticEnclave SYSTEM PUBLIC
             "${SGX_SDK}/include"

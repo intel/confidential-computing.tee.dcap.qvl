@@ -31,7 +31,7 @@
     <ClInclude Include="$(QvlCoreSrcDir)qvl_compat_mem_s.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="$(QvlCoreSrcDir)qvl_core.h">
+    <ClInclude Include="$(QvlCoreSrcDir)include\qvl_core.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="$(QvlCoreSrcDir)qvl_core_internal.h">

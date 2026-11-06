@@ -15,6 +15,9 @@ enable_testing()
 file(GLOB TEST_FILES ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 add_executable(${SUBPROJECT_NAME} ${TEST_FILES})
 
+# The tests use QvlToken's internal headers too.
+target_include_directories(${SUBPROJECT_NAME} PRIVATE $<TARGET_PROPERTY:${PROJECT_NAME}Static,INCLUDE_DIRECTORIES>)
+
 target_link_libraries(${SUBPROJECT_NAME}
         ${PROJECT_NAME}Static
         GTest::gtest_main
