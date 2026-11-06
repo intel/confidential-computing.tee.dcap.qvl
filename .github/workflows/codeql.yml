@@ -1,0 +1,148 @@
+name: "CodeQL"
+
+on:
+  push:
+    branches: [ "main*", "release*", "platform/*" ]
+    paths:
+      - '**'
+      - '!**.txt'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/workflows/codeql.yml'
+      - '.github/codeql/**'
+      - '.github/actions/**'
+  pull_request:
+    branches: [ "main*", "release*", "platform/*" ]
+    paths:
+      - '**'
+      - '!**.txt'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/workflows/codeql.yml'
+      - '.github/codeql/**'
+      - '.github/actions/**'
+  schedule:
+    # Off-peak, non-round slot to avoid the global midnight/top-of-hour resource crunch.
+    - cron: '37 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      dcap_prebuilt_version:
+        description: "DCAP prebuilt package for OpenSSL: a version, e.g. 1.28, 'auto' (latest public release), or empty for the one DCAP pins"
+        default: ''
+
+# Declare default permissions as read only.
+permissions: read-all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.workflow_ref }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ${{ vars.RUNNER_CODE_QL || 'ubuntu-24.04' }}  # The runner type (if overridden by the var) must be an Ubuntu flavor for the C++ build to work.
+    timeout-minutes: 360
+    permissions:
+      security-events: write  # For uploading SARIF results to code scanning API
+      actions: read   # For telemetry/status reporting
+      contents: read
+      pull-requests: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - language: c-cpp
+          build-mode: manual
+          sarif-name: cpp
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      with:
+        submodules: recursive
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT || github.token }}
+        persist-credentials: false
+
+    - name: Install dependencies
+      if: matrix.build-mode == 'manual' && matrix.language == 'c-cpp'
+      run: |
+        set -xeuo pipefail
+        sudo -E apt-get update
+        sudo -E apt-get install -y --no-install-recommends build-essential
+
+    # The host build needs only the SGX headers (see the build workflow).
+    - name: Install Intel(R) SGX headers
+      if: matrix.build-mode == 'manual' && matrix.language == 'c-cpp'
+      uses: ./.github/actions/setup-sgx
+      with:
+        packages: libsgx-headers
+        branch: ${{ vars.SDK_SOURCE_BRANCH }}
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT }}  # Empty: the official release
+
+    # Build against DCAP's prebuilt OpenSSL, not the distro's.
+    - name: Fetch DCAP's prebuilt OpenSSL
+      id: openssl
+      if: matrix.build-mode == 'manual' && matrix.language == 'c-cpp'
+      uses: ./.github/actions/dcap-prebuilt-openssl
+      with:
+        version: ${{ inputs.dcap_prebuilt_version }}
+
+    - name: Initialize CodeQL
+      uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066  # v4.39.3
+      with:
+        languages: ${{ matrix.language }}
+        build-mode: ${{ matrix.build-mode }}
+        config-file: ./.github/codeql/codeql-config.yml
+
+    # The untrusted flavor compiles every library source: QvlCore, QvlToken and the
+    # engine. Code behind SGX_TRUSTED / SERVTD_ATTEST is only reachable from the
+    # enclave flavors, and the tests and sample app are left out.
+    - name: Build
+      if: matrix.build-mode == 'manual' && matrix.language == 'c-cpp'
+      run: make -j"$(nproc)" qvl_core_untrusted qvl_token_untrusted OPENSSL_INCLUDE_DIR="${{ steps.openssl.outputs.dir }}/inc"
+
+    - name: Perform CodeQL Analysis
+      uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066  # v4.39.3
+      with:
+        category: "/language:${{matrix.language}}"
+        output: sarif-results
+        upload: never
+
+    - name: Filter SARIF
+      uses: advanced-security/filter-sarif@f3b8118a9349d88f7b1c0c488476411145b6270d  # v1.0.1
+      with:
+        patterns: |
+          -Src/ThirdParty/**/*
+          -Build/**/*
+        input: sarif-results/${{ matrix.sarif-name }}.sarif
+        output: sarif-results/${{ matrix.sarif-name }}.sarif
+
+    - name: Generate HTML report
+      shell: bash
+      run: |
+        set -xeuo pipefail
+        sudo -E apt-get install -y --no-install-recommends python3-venv
+        python3 -m venv "$RUNNER_TEMP/sarif-tools"
+        "$RUNNER_TEMP/sarif-tools/bin/python" -m pip install sarif-tools==3.0.5
+        "$RUNNER_TEMP/sarif-tools/bin/sarif" html sarif-results/${{ matrix.sarif-name }}.sarif --output sarif-results/codeQL_report.html
+
+    - name: Upload combined results for offline viewing
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      with:
+        name: codeQL-results
+        path: sarif-results/**
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      if: ${{ vars.PUBLISH_STANDALONE_SARIF_RESULTS == '1' }}
+      with:
+        name: codeQL_sarif_results_${{ matrix.language }}
+        path: sarif-results/**
+        retention-days: 1
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ vars.DO_NOT_UPLOAD_SARIF_TO_GITHUB != '1' }}
+      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066  # v4.39.3
+      with:
+        sarif_file: sarif-results/${{ matrix.sarif-name }}.sarif

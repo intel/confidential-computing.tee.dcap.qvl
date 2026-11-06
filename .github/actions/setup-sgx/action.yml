@@ -1,0 +1,290 @@
+# Self-contained, so it can be copied into other repositories as-is.
+name: Set up Intel(R) SGX SDK / packages
+description: >-
+  Installs the Intel(R) SGX SDK and/or Intel(R) SGX apt packages on an Ubuntu runner,
+  preferring the last successful CI build of the SDK repository on the matching branch
+  (then on its default branch), and falling back to the latest official release on
+  download.01.org. CI builds are NOT production-worthy; they smoke-test against the
+  newest SDK. Can also build the SDK sources' Service TD components, which no package ships.
+
+inputs:
+  sdk:
+    description: >-
+      'true' installs the SDK and exports SGX_SDK, PATH, PKG_CONFIG_PATH and
+      LD_LIBRARY_PATH for later steps (what `source sgxsdk/environment` would set).
+    default: 'false'
+  packages:
+    description: >-
+      Space-separated apt packages to install, e.g. 'libsgx-headers'. Packages present in
+      the CI bundle win over the 01.org repository; anything else still resolves from there.
+    default: ''
+  servtd:
+    description: >-
+      'true' checks out the SDK's sources (the matching branch, else the SDK's default branch),
+      builds their Service TD components (`make servtd_attest`) and exports the
+      SERVTD_ATTEST_* paths that Service TD builds of DCAP and QVL use.
+    default: 'false'
+  token:
+    description: Token that can read the Actions artifacts of `ci-repository`. Empty = official release only.
+    default: ''
+  branch:
+    description: Preferred SDK branch. Defaults to the PR base branch, else the current branch.
+    default: ''
+  ci-repository:
+    description: Repository (owner/name) whose CI builds the SDK. Defaults to the SDK repository in this owner's org.
+    default: ''
+  ci-workflow:
+    description: Workflow file in `ci-repository` that builds the SDK.
+    default: c-cpp.yml
+  ci-artifact-prefix:
+    description: The CI artifacts are named '<prefix>-sdk-installer' and '<prefix>-packages'.
+    default: Ubuntu
+  release-url:
+    description: >-
+      Directory holding the official SDK installer. Defaults to the latest release for the
+      runner's Ubuntu version.
+    default: ''
+
+outputs:
+  source:
+    description: "'ci' or 'release'."
+    value: ${{ steps.ci.outputs.run-id && 'ci' || 'release' }}
+  run-url:
+    description: URL of the CI run the SDK came from; empty for the official release.
+    value: ${{ steps.ci.outputs.run-url }}
+  sgx-sdk:
+    description: SDK install directory (only when `sdk` is 'true').
+    value: ${{ steps.sdk.outputs.sgx-sdk }}
+  sdk-version:
+    description: Installed SDK version (only when `sdk` is 'true').
+    value: ${{ steps.sdk.outputs.sdk-version }}
+  packages:
+    description: "Installed versions of `packages`, as 'name version' pairs separated by '; '."
+    value: ${{ steps.packages.outputs.installed }}
+  sdk-source:
+    description: "The SDK sources built for `servtd`, as '<repository>@<commit> (<branch>)'."
+    value: ${{ steps.servtd.outputs.sdk-source }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install prerequisites
+      shell: bash
+      env:
+        SDK: ${{ inputs.sdk }}
+        PACKAGES: ${{ inputs.packages }}
+        SERVTD: ${{ inputs.servtd }}
+      run: |
+        set -euo pipefail
+        [ "$SDK" = true ] || [ -n "$PACKAGES" ] || [ "$SERVTD" = true ] \
+          || { echo "::error::setup-sgx: nothing to do, set 'sdk', 'packages' and/or 'servtd'"; exit 1; }
+        apt=(sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+        # A persistent runner may keep a previous run's CI repository; start from the official one.
+        sudo rm -rf /etc/apt/sources.list.d/intel-sgx-ci.list /etc/apt/preferences.d/intel-sgx-ci.pref /opt/intel-sgx-ci-repo
+        "${apt[@]}" update
+        # shellcheck disable=SC2046  # an empty substitution must vanish, not become a "" argument
+        "${apt[@]}" install -y --no-install-recommends ca-certificates wget \
+          $([ "$SDK" = true ] && echo make binutils) $([ -n "$PACKAGES" ] && echo apt-utils) \
+          $([ "$SERVTD" = true ] && echo autoconf automake build-essential file git libtool ocaml-nox ocamlbuild perl)
+
+    - name: Find the last successful SDK CI build
+      id: ci
+      if: inputs.token != '' && (inputs.sdk == 'true' || inputs.packages != '')
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+      env:
+        REPO: ${{ inputs.ci-repository || format('{0}/confidential-computing.sgx.sdk', github.repository_owner) }}
+        WORKFLOW: ${{ inputs.ci-workflow }}
+        BRANCH: ${{ inputs.branch || github.base_ref || github.ref_name }}
+        NAMES: >-
+          ${{ inputs.sdk == 'true' && format('{0}-sdk-installer', inputs.ci-artifact-prefix) || '' }}
+          ${{ inputs.packages != '' && format('{0}-packages', inputs.ci-artifact-prefix) || '' }}
+      with:
+        github-token: ${{ inputs.token }}
+        retries: 2
+        script: |
+          const { REPO, WORKFLOW, BRANCH } = process.env;
+          const wanted = process.env.NAMES.split(/\s+/).filter(Boolean);
+          try {
+            // The name may be a redirect (renamed repository); continue with the canonical one.
+            const { data: { full_name, default_branch } } = await github.rest.repos.get({
+              owner: REPO.split('/')[0], repo: REPO.split('/')[1] });
+            const [owner, repo] = full_name.split('/');
+            for (const branch of new Set([BRANCH, default_branch])) {
+              const { data: { workflow_runs } } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: WORKFLOW, branch, status: 'success', per_page: 5 });
+              for (const run of workflow_runs.filter(r => r.head_repository?.full_name === full_name)) {
+                const { data: { artifacts } } = await github.rest.actions.listWorkflowRunArtifacts({
+                  owner, repo, run_id: run.id, per_page: 100 });
+                if (!wanted.every(n => artifacts.some(a => a.name === n && !a.expired))) continue;
+                core.setOutput('run-id', run.id);
+                core.setOutput('run-url', run.html_url);
+                core.setOutput('repository', full_name);
+                if (branch !== BRANCH) core.notice(`No usable SDK CI build on '${BRANCH}'; using '${branch}' instead.`);
+                await core.summary.addRaw(`📦 Intel(R) SGX ${wanted.join(', ')}: [CI build ${run.id}](${run.html_url}) of \`${full_name}@${branch}\` (non-production)\n\n`).write();
+                return;
+              }
+            }
+          } catch (e) {
+            core.warning(`Cannot query the CI builds of ${REPO}: ${e.message}`);
+          }
+          core.notice(`No usable SDK CI build on '${BRANCH}' or the default branch of ${REPO}; using the official release.`);
+
+    - name: Download the SDK installer (CI build)
+      if: steps.ci.outputs.run-id && inputs.sdk == 'true'
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      with:
+        name: ${{ inputs.ci-artifact-prefix }}-sdk-installer
+        path: ${{ runner.temp }}/setup-sgx/sdk
+        run-id: ${{ steps.ci.outputs.run-id }}
+        repository: ${{ steps.ci.outputs.repository }}
+        github-token: ${{ inputs.token }}
+
+    - name: Download the packages (CI build)
+      if: steps.ci.outputs.run-id && inputs.packages != ''
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      with:
+        name: ${{ inputs.ci-artifact-prefix }}-packages
+        path: ${{ runner.temp }}/setup-sgx/pkgs
+        run-id: ${{ steps.ci.outputs.run-id }}
+        repository: ${{ steps.ci.outputs.repository }}
+        github-token: ${{ inputs.token }}
+
+    - name: Install the SDK
+      id: sdk
+      if: inputs.sdk == 'true'
+      shell: bash
+      env:
+        RELEASE_URL: ${{ inputs.release-url }}
+      run: |
+        set -euo pipefail
+        dir=$RUNNER_TEMP/setup-sgx/sdk
+        if [ ! -d "$dir" ]; then  # no CI build: official release
+          . /etc/os-release
+          url=${RELEASE_URL:-https://download.01.org/intel-sgx/latest/linux-latest/distro/ubuntu$VERSION_ID-server/}
+          wget -q -r -l1 -np -nd -P "$dir" --accept 'sgx_linux_x64_sdk_*.bin' "$url"
+          echo "📦 Intel(R) SGX SDK: [official release]($url)" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        bins=("$dir"/sgx_linux_x64_sdk_*.bin)
+        [ ${#bins[@]} -eq 1 ] && [ -f "${bins[0]}" ] || { echo "::error::Expected exactly one SDK installer in $dir"; exit 1; }
+        echo "SDK installer: \`$(basename "${bins[0]}")\`" >> "$GITHUB_STEP_SUMMARY"
+        chmod +x "${bins[0]}"
+        "${bins[0]}" --prefix="$RUNNER_TEMP/setup-sgx"
+
+        set +u  # the environment script reads possibly-unset variables
+        source "$RUNNER_TEMP/setup-sgx/sgxsdk/environment"
+        set -u
+        { echo "SGX_SDK=$SGX_SDK"; echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH"; echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"; } >> "$GITHUB_ENV"
+        printf '%s\n' "$SGX_SDK/bin" "$SGX_SDK/bin/x64" >> "$GITHUB_PATH"
+        { echo "sgx-sdk=$SGX_SDK"; echo "sdk-version=${INSTALLED_SGX_SDK_VERSION:-}"; } >> "$GITHUB_OUTPUT"
+
+    # The 01.org repository is always added: it is the fallback, and it supplies whatever the
+    # CI bundle lacks. The bundle becomes a local repository pinned above it, so its packages
+    # win regardless of version.
+    - name: Install the packages
+      id: packages
+      if: inputs.packages != ''
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+        . /etc/os-release
+        apt=(sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+        sudo mkdir -p /etc/apt/keyrings
+        sudo wget -qO /etc/apt/keyrings/intel-sgx-deb.asc https://download.01.org/intel-sgx/sgx_repo/ubuntu/intel-sgx-deb.key
+        echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/intel-sgx-deb.asc] https://download.01.org/intel-sgx/sgx_repo/ubuntu $VERSION_CODENAME main" \
+          | sudo tee /etc/apt/sources.list.d/intel-sgx.list
+
+        tgz=("$RUNNER_TEMP"/setup-sgx/pkgs/*.tgz)
+        if [ -f "${tgz[0]}" ]; then
+          repo=/opt/intel-sgx-ci-repo
+          sudo rm -rf "$repo" && sudo mkdir -p "$repo"
+          sudo tar --no-same-owner -xzf "${tgz[0]}" -C "$repo"
+          # The bundle's own modes apply to $repo (its root is 0700 when packed from mktemp -d).
+          sudo chmod -R a+rX "$repo"
+          cp "$repo/DISCLAIMER.txt" "$RUNNER_TEMP/setup-sgx/pkgs/" 2>/dev/null || true
+          debs=("$repo"/*.deb)
+          [ -f "${debs[0]}" ] || { echo "::error::No .deb packages in ${tgz[0]##*/}"; exit 1; }
+          [[ ${debs[*]##*/} == *"$VERSION_CODENAME"* ]] \
+            || echo "::warning::The CI packages were not built for '$VERSION_CODENAME': ${debs[*]##*/}"
+          (cd "$repo" && apt-ftparchive packages . | sudo tee Packages >/dev/null \
+            && apt-ftparchive -o APT::FTPArchive::Release::Origin=sgx-ci release . | sudo tee Release >/dev/null)
+          echo "deb [trusted=yes] file:$repo ./" | sudo tee /etc/apt/sources.list.d/intel-sgx-ci.list
+          printf 'Package: *\nPin: release o=sgx-ci\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/intel-sgx-ci.pref
+          apt+=(-o APT::Sandbox::User=root)  # apt's unprivileged '_apt' user cannot fetch the local index
+        else
+          echo "📦 Intel(R) SGX packages: [official repository](https://download.01.org/intel-sgx/sgx_repo/ubuntu)" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        "${apt[@]}" update
+        # The CI pin may select an older version than one already installed; -y alone refuses that.
+        # Without the pin apt never picks an older version, so this cannot downgrade the release path.
+        # shellcheck disable=SC2086  # the package list is meant to be word-split
+        "${apt[@]}" install -y --allow-downgrades --no-install-recommends $PACKAGES
+        # shellcheck disable=SC2086
+        installed=$(dpkg-query -W -f='${Package} ${Version}; ' $PACKAGES)
+        echo "installed=${installed%; }" >> "$GITHUB_OUTPUT"
+        echo "Installed: ${installed%; }" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Record CI build provenance
+      if: steps.ci.outputs.run-id
+      shell: bash
+      run: |
+        f=("$RUNNER_TEMP"/setup-sgx/*/DISCLAIMER.txt)
+        [ ! -f "${f[0]}" ] || printf '\n<details><summary>Provenance</summary>\n\n```\n%s\n```\n</details>\n' "$(cat "${f[0]}")" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Find the SDK sources
+      id: sources
+      if: inputs.servtd == 'true'
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+      env:
+        REPO: ${{ inputs.ci-repository || format('{0}/confidential-computing.sgx.sdk', github.repository_owner) }}
+        BRANCH: ${{ inputs.branch || github.base_ref || github.ref_name }}
+      with:
+        github-token: ${{ inputs.token || github.token }}
+        script: |
+          const { REPO, BRANCH } = process.env;
+          // The name may be a redirect (renamed repository); continue with the canonical one.
+          const { data: { full_name, default_branch } } = await github.rest.repos.get({
+            owner: REPO.split('/')[0], repo: REPO.split('/')[1] });
+          const [owner, repo] = full_name.split('/');
+          let ref = BRANCH;
+          try {
+            await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });
+          } catch (e) {
+            if (e.status !== 404) throw e;
+            core.notice(`No '${BRANCH}' branch in ${full_name}; using '${default_branch}'.`);
+            ref = default_branch;
+          }
+          core.setOutput('repository', full_name);
+          core.setOutput('ref', ref);
+
+    - name: Check out the SDK sources
+      if: inputs.servtd == 'true'
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      with:
+        repository: ${{ steps.sources.outputs.repository }}
+        ref: ${{ steps.sources.outputs.ref }}
+        path: .sgx-sdk
+        token: ${{ inputs.token || github.token }}
+        persist-credentials: false
+
+    - name: Build the SDK's Service TD components
+      id: servtd
+      if: inputs.servtd == 'true'
+      shell: bash
+      env:
+        SDK_REPO: ${{ steps.sources.outputs.repository }}
+        SDK_REF: ${{ steps.sources.outputs.ref }}
+      run: |
+        set -euo pipefail
+        sdk=$GITHUB_WORKSPACE/.sgx-sdk
+        make -C "$sdk" servtd_attest_preparation
+        make -C "$sdk" -j"$(nproc)" servtd_attest
+        { echo "SERVTD_ATTEST_LINUX_TRUNK_ROOT_PATH=$sdk"
+          echo "SERVTD_ATTEST_STD_INC_PATH=$sdk/common/inc"
+          echo "SERVTD_ATTEST_STD_LIB_PATH=$sdk/build/linux"
+        } >> "$GITHUB_ENV"
+        source="$SDK_REPO@$(git -C "$sdk" rev-parse --short HEAD) ($SDK_REF)"
+        echo "sdk-source=$source" >> "$GITHUB_OUTPUT"
+        echo "📦 Intel(R) SGX SDK sources: \`$source\`, built with \`make servtd_attest\`" >> "$GITHUB_STEP_SUMMARY"

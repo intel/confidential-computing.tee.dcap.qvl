@@ -1,0 +1,29 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "gtest",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^([^\\s:][^:]*):(\\d+): Failure$",
+          "file": 1,
+          "line": 2
+        },
+        {
+          "regexp": "^(.+)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "unit-tests",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^(unit tests failed in: .+)$",
+          "message": 1
+        }
+      ]
+    }
+  ]
+}

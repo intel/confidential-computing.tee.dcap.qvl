@@ -1,0 +1,103 @@
+# Self-contained (this folder only), so it can be copied into other repositories as-is.
+name: Build Intel(R) SGX SSL
+description: >-
+  Downloads Intel(R) SGX SSL and the OpenSSL it builds on, checks both against pinned SHA-256
+  sums and builds the SGX SSL package: for enclaves, cached, or with `servtd` for the Service
+  TD, as DCAP's prepare_sgxssl.sh does. Set up the SGX SDK first: SGX_SDK, or for `servtd` the
+  SERVTD_ATTEST_* paths that setup-sgx exports.
+
+inputs:
+  servtd:
+    description: "'true' builds for the Service TD (not cached: it builds against the SDK's sources)."
+    default: 'false'
+  cache-key:
+    description: Added to the cache key of the enclave build, e.g. the SDK version it is built with.
+    default: ''
+  # The defaults are what DCAP's QuoteVerification/prepare_sgxssl.sh pins.
+  version:
+    description: Intel(R) SGX SSL release (a tag of intel/intel-sgx-ssl).
+    default: '3.5.9'
+  sha256:
+    description: SHA-256 of that release's source archive.
+    default: 0923ca54adb5b6b68264be3c2e3b6fd963b1a52c629018ffbaa0f9bb6d0ff0f7
+  openssl-version:
+    description: OpenSSL release it builds.
+    default: '3.5.9'
+  openssl-sha256:
+    description: SHA-256 of that OpenSSL source archive.
+    default: 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+
+outputs:
+  package:
+    description: The SGX SSL package directory (include/, lib64/), e.g. for SGXSSL_PACKAGE_PATH.
+    value: ${{ steps.prep.outputs.package }}
+  provenance:
+    description: "'Intel(R) SGX SSL <version> (OpenSSL <version>)', for a provenance record."
+    value: ${{ steps.prep.outputs.provenance }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare
+      id: prep
+      shell: bash
+      env:
+        SERVTD: ${{ inputs.servtd }}
+        VERSION: ${{ inputs.version }}
+        OPENSSL_VERSION: ${{ inputs.openssl-version }}
+      run: |
+        set -euo pipefail
+        sudo -E apt-get update
+        sudo -E apt-get install -y --no-install-recommends build-essential perl unzip wget
+        # In a subshell: /etc/os-release sets VERSION too.
+        os=$(. /etc/os-release && echo "$ID-$VERSION_ID")
+        flavor=$([ "$SERVTD" = true ] && echo servtd || echo enclave)
+        { echo "os=$os"
+          echo "path=.sgxssl/$flavor"
+          echo "package=$GITHUB_WORKSPACE/.sgxssl/$flavor/package"
+          echo "provenance=Intel(R) SGX SSL $VERSION (OpenSSL $OPENSSL_VERSION)$([ "$SERVTD" = true ] && echo ', Service TD build')"
+        } >> "$GITHUB_OUTPUT"
+
+    # In the workspace: a cache path must be the same on every runner.
+    - name: Restore
+      id: cache
+      if: inputs.servtd != 'true'
+      uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8  # v6.0.0
+      with:
+        path: ${{ steps.prep.outputs.path }}
+        key: sgxssl-${{ inputs.version }}-openssl-${{ inputs.openssl-version }}-${{ steps.prep.outputs.os }}-${{ inputs.cache-key }}
+
+    # Laid out as in a DCAP tree, <DCAP>/QuoteVerification/sgxssl: the Service TD build includes
+    # <DCAP>/QuoteGeneration/buildenv.mk, only for the SERVTD_ATTEST_* paths, which are in the
+    # environment here, so a stub stands in for it.
+    - name: Build
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SERVTD: ${{ inputs.servtd }}
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+        OPENSSL_VERSION: ${{ inputs.openssl-version }}
+        OPENSSL_SHA256: ${{ inputs.openssl-sha256 }}
+        PACKAGE: ${{ steps.prep.outputs.package }}
+      run: |
+        set -euo pipefail
+        root=$RUNNER_TEMP/sgxssl-src
+        rm -rf "$root" && mkdir -p "$root/QuoteVerification" "$root/QuoteGeneration"
+        echo '# Stub: the SERVTD_ATTEST_* paths come from the environment.' > "$root/QuoteGeneration/buildenv.mk"
+        cd "$root/QuoteVerification"
+        wget -q "https://github.com/intel/intel-sgx-ssl/archive/$VERSION.zip"
+        echo "$SHA256  $VERSION.zip" | sha256sum -c
+        unzip -q "$VERSION.zip"
+        mv "intel-sgx-ssl-$VERSION" sgxssl
+        cd sgxssl
+        wget -q -P openssl_source "https://www.openssl.org/source/openssl-$OPENSSL_VERSION.tar.gz"
+        echo "$OPENSSL_SHA256  openssl_source/openssl-$OPENSSL_VERSION.tar.gz" | sha256sum -c
+        if [ "$SERVTD" = true ]; then
+          sed -i 's/no-idea/no-idea no-threads/' Linux/build_openssl.sh
+          make -C Linux -j"$(nproc)" sgxssl_no_mitigation NO_THREADS=1 LINUX_SGX_BUILD=2 SERVTD_ATTEST=1
+        else
+          make -C Linux -j"$(nproc)" sgxssl_no_mitigation
+        fi
+        mkdir -p "$(dirname "$PACKAGE")"
+        cp -a Linux/package "$PACKAGE"

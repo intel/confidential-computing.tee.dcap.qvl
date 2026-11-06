@@ -1,0 +1,165 @@
+# Self-contained (this folder only), so it can be copied into other repositories as-is.
+name: Run and report GoogleTest unit tests
+description: >-
+  Runs a test command whose GoogleTest binaries write XML reports (via GTEST_OUTPUT,
+  or to `reports-dir`),
+  annotates `<file>:<line>: Failure` lines, publishes a results check with per-suite
+  tables, shows the pass/fail counts on the calling job's own check, and uploads the
+  reports. The calling job needs `checks: write` and `actions: read`; on a pull request
+  from a fork (where `checks: write` is never granted) only the annotations are produced.
+
+inputs:
+  command:
+    description: Shell command that builds and runs the tests, e.g. `make test`.
+    required: true
+  working-directory:
+    description: Directory to run `command` in.
+    default: '.'
+  check-name:
+    description: Name of the published results check. Defaults to 'Unit tests (<job id>)'.
+    default: ''
+  artifact-name:
+    description: Name of the uploaded reports artifact (must be unique within the run); empty skips the upload.
+    default: unit-test-reports
+  reports-dir:
+    description: >-
+      Directory the tests write their XML reports to, when they choose it themselves
+      (e.g. with --gtest_output), relative to the workspace. Empty: a temporary directory,
+      set through GTEST_OUTPUT.
+    default: ''
+  job-name:
+    description: >-
+      The calling job's display name, to find its check. Empty finds it by the runner
+      it runs on, which also works for matrix jobs.
+    default: ''
+
+outputs:
+  passed:
+    description: Number of passed tests.
+    value: ${{ steps.report.outputs.passed }}
+  failed:
+    description: Number of failed tests.
+    value: ${{ steps.report.outputs.failed }}
+  skipped:
+    description: Number of skipped tests.
+    value: ${{ steps.report.outputs.skipped }}
+  report-url:
+    description: URL of the published results check.
+    value: ${{ steps.report.outputs.url_html }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare
+      id: prep
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        REPORTS_DIR: ${{ inputs.reports-dir }}
+      run: |
+        dir=$(realpath -m -- "${REPORTS_DIR:-$RUNNER_TEMP/gtest-reports}")
+        mkdir -p "$dir" && rm -f "$dir"/*.xml
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "::add-matcher::$GITHUB_ACTION_PATH/gtest.json"
+
+    # GoogleTest names each report after its binary, so binaries must have distinct names.
+    - name: Run tests
+      id: tests
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GTEST_OUTPUT: xml:${{ steps.prep.outputs.dir }}/
+      run: ${{ inputs.command }}
+
+    # GoogleTest writes a disabled test as a bare `result="suppressed"` testcase, which a
+    # JUnit reader counts as passed; give it the <skipped/> element JUnit uses instead.
+    - name: Remove the problem matcher; mark disabled tests as skipped
+      if: always()
+      shell: bash
+      env:
+        REPORTS_DIR: ${{ steps.prep.outputs.dir }}
+      run: |
+        echo "::remove-matcher owner=gtest::"
+        echo "::remove-matcher owner=unit-tests::"
+        for f in "$REPORTS_DIR"/*.xml; do
+          [ -f "$f" ] || continue
+          sed -i -E 's#(<testcase [^>]*result="suppressed"[^>]*)/>#\1><skipped message="Disabled test"/></testcase>#' "$f"
+        done
+
+    # A check run titled with the counts, with per-report and per-suite tables (gtest's
+    # XML reads as JUnit). Created with the job token, so GitHub files it under whichever
+    # workflow of the commit it picks - often not the calling one; the next step copies
+    # its tables onto the calling job's own check.
+    - name: Publish results check
+      id: report
+      if: >-
+        !cancelled() &&
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository)
+      uses: dorny/test-reporter@eaa763f6ffc21c7a37837f56cd5f9737f27fc6c8  # v1.8.0
+      with:
+        name: ${{ inputs.check-name || format('Unit tests ({0})', github.job) }}
+        working-directory: ${{ steps.prep.outputs.dir }}
+        path: '*.xml'
+        reporter: java-junit
+        list-tests: failed
+        # Its JUnit reader ignores gtest's file/line and would pin these on the report;
+        # the problem matcher already annotates the source.
+        max-annotations: 0
+        fail-on-error: true
+
+    # Puts the counts on the calling job's line in the checks list, which (unlike dorny's
+    # check) stays in the PR's merge box. A test binary that failed to build or crashed
+    # writes no report, so a failed command with no failed test is called out rather than
+    # shown as all-passed.
+    - name: Show counts on the job
+      if: ${{ !cancelled() && steps.report.outputs.passed != '' }}
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd  # v8.0.0
+      env:
+        JOB_NAME: ${{ inputs.job-name }}
+        CHECK_NAME: ${{ inputs.check-name || format('Unit tests ({0})', github.job) }}
+        PASSED: ${{ steps.report.outputs.passed }}
+        FAILED: ${{ steps.report.outputs.failed }}
+        SKIPPED: ${{ steps.report.outputs.skipped }}
+        REPORT_URL: ${{ steps.report.outputs.url_html }}
+        TESTS_OUTCOME: ${{ steps.tests.outcome }}
+      with:
+        script: |
+          const {PASSED, FAILED, SKIPPED, REPORT_URL, TESTS_OUTCOME, JOB_NAME, CHECK_NAME, RUNNER_NAME} = process.env;
+          const {owner, repo} = context.repo;
+          let title = `${PASSED} passed, ${FAILED} failed, ${SKIPPED} skipped`;
+          if (TESTS_OUTCOME === 'failure' && FAILED === '0') {
+            title += '; the test command failed outside the reports (build error or crash)';
+          }
+          // No URL when no report existed at all: dorny then sets the counts (all 0) but creates no check.
+          let summary = 'No test reports were found, so no results check was published; see the job log.';
+          const reportId = (REPORT_URL.match(/\/runs\/(\d+)$/) || [])[1];
+          if (reportId) {
+            summary = `Also published as [${CHECK_NAME}](${REPORT_URL}).`;
+            try {
+              const {data} = await github.rest.checks.get({owner, repo, check_run_id: Number(reportId)});
+              summary = `${data.output.summary || ''}\n\n${summary}`;
+            } catch (e) {
+              core.warning(`could not copy the tables from ${REPORT_URL}: ${e.message}`);
+            }
+          }
+          const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
+            owner, repo, run_id: context.runId, attempt_number: Number(process.env.GITHUB_RUN_ATTEMPT)});
+          // A runner runs one job at a time, so the in-progress job on this runner is the caller.
+          const job = jobs.find(j => JOB_NAME ? j.name === JOB_NAME
+                                              : j.status === 'in_progress' && j.runner_name === RUNNER_NAME);
+          if (!job) {
+            core.warning(`cannot find the calling job (${JOB_NAME ? `name "${JOB_NAME}"` : `runner "${RUNNER_NAME}"`}) in this run`);
+            return;
+          }
+          // A job's id is also its check run's id.
+          await github.rest.checks.update({
+            owner, repo, check_run_id: job.id, output: {title, summary: summary.slice(0, 65535)}});
+
+    - name: Upload test reports
+      if: ${{ !cancelled() && inputs.artifact-name != '' }}
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.prep.outputs.dir }}/*.xml
+        if-no-files-found: ignore

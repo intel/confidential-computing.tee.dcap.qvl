@@ -1,0 +1,251 @@
+name: C/C++ CI
+
+on:
+  schedule:
+    # Off-peak, non-round slot to avoid the global midnight/top-of-hour resource crunch.
+    - cron: '37 4 * * 0'
+  push:
+    branches: [ "main*", "release*", "platform/*" ]
+  pull_request:
+    branches: [ "main*", "release*", "platform/*" ]
+  workflow_dispatch:
+    inputs:
+      dcap_prebuilt_version:
+        description: "DCAP prebuilt package for OpenSSL: a version, e.g. 1.28, 'auto' (latest public release), or empty for the one DCAP pins"
+        default: ''
+
+permissions: read-all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.workflow_ref }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  untrusted:
+    name: Host libraries
+    runs-on: ${{ vars.RUNNER_CI_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #v6.0.2
+      with:
+        submodules: recursive
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT || github.token }}
+        persist-credentials: false
+
+    - name: Install dependencies
+      run: |
+        set -xeuo pipefail
+        sudo -E apt-get update
+        sudo -E apt-get install -y --no-install-recommends build-essential
+
+    # The host flavor needs only the plain public headers, which 'libsgx-headers'
+    # installs to /usr/include, already on the default compiler search path.
+    - name: Install Intel(R) SGX headers
+      id: sgx
+      uses: ./.github/actions/setup-sgx
+      with:
+        packages: libsgx-headers
+        branch: ${{ vars.SDK_SOURCE_BRANCH }}
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT }}  # Empty: the official release
+
+    # Build against DCAP's prebuilt OpenSSL, not the distro's.
+    - name: Fetch DCAP's prebuilt OpenSSL
+      id: openssl
+      uses: ./.github/actions/dcap-prebuilt-openssl
+      with:
+        version: ${{ inputs.dcap_prebuilt_version }}
+
+    - name: Build host libraries
+      run: make -j"$(nproc)" qvl_core_untrusted qvl_token_untrusted OPENSSL_INCLUDE_DIR="${{ steps.openssl.outputs.dir }}/inc"
+
+    # The include directories DCAP takes from `make qvl_include_dirs`. The engine's go
+    # under qvl_engine/, the name its Src/ directory is getting (a symlink until then).
+    - &list-headers
+      name: List the public headers
+      id: headers
+      run: |
+        { echo 'patterns<<EOF'
+          for d in $(make -s --no-print-directory qvl_include_dirs); do
+            d=${d#"$PWD"/}
+            d=${d/#Src\//qvl_engine/}
+            echo "$d/**/*.h"
+          done
+          echo EOF; } >> "$GITHUB_OUTPUT"
+
+    # Laid out as in this repository (Build/ and the include directories), which is
+    # where DCAP takes them from when it builds QVL as a submodule.
+    - name: Upload the host libraries (CI build)
+      uses: ./.github/actions/upload-ci-build
+      with:
+        name: libqvl-untrusted
+        path: |
+          Build/libqvl_core_untrusted.a
+          Build/libqvl_token_untrusted.a
+          ${{ steps.headers.outputs.patterns }}
+        details: |
+          Contents:      QvlCore and QvlToken host (untrusted) libraries, Release, and the public headers
+          OpenSSL:       ${{ steps.openssl.outputs.provenance }} (headers); link the libcrypto.a of that package (prebuilt/openssl/lib/linux64)
+          SGX headers:   ${{ steps.sgx.outputs.packages }} (${{ steps.sgx.outputs.run-url || 'official release' }})
+        releases: https://github.com/intel/confidential-computing.tee.dcap/releases  # DCAP ships this library
+
+  trusted:
+    name: Enclave libraries
+    runs-on: ${{ vars.RUNNER_CI_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #v6.0.2
+      with:
+        submodules: recursive
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT || github.token }}
+        persist-credentials: false
+
+    # The enclave flavor needs tlibc/libcxx, which only the full SDK installer provides.
+    - name: Install Intel(R) SGX SDK
+      id: sgx
+      uses: ./.github/actions/setup-sgx
+      with:
+        sdk: 'true'
+        branch: ${{ vars.SDK_SOURCE_BRANCH }}
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT }}  # Empty: the official release
+
+    - name: Build Intel(R) SGX SSL
+      id: sgxssl
+      uses: ./.github/actions/setup-sgxssl
+      with:
+        cache-key: sdk-${{ steps.sgx.outputs.sdk-version }}
+
+    - name: Build enclave libraries
+      run: make -j"$(nproc)" qvl_core_trusted qvl_token_trusted SGXSSL_PACKAGE_PATH="${{ steps.sgxssl.outputs.package }}"
+
+    - *list-headers
+
+    - name: Upload the enclave libraries (CI build)
+      uses: ./.github/actions/upload-ci-build
+      with:
+        name: libqvl-trusted
+        path: |
+          Build/libqvl_core_trusted.a
+          Build/libqvl_token_trusted.a
+          ${{ steps.headers.outputs.patterns }}
+        details: |
+          Contents:      QvlCore and QvlToken enclave (trusted) libraries, Release, and the public headers
+          SGX SSL:       ${{ steps.sgxssl.outputs.provenance }}; link the same SGX SSL into the enclave
+          SGX SDK:       ${{ steps.sgx.outputs.sdk-version }} (${{ steps.sgx.outputs.run-url || 'official release' }})
+        releases: https://github.com/intel/confidential-computing.tee.dcap/releases  # DCAP ships this library
+
+  servtd:
+    name: Service TD library
+    runs-on: ${{ vars.RUNNER_CI_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #v6.0.2
+      with:
+        submodules: recursive
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT || github.token }}
+        persist-credentials: false
+
+    # The Service TD flavor builds against the SDK's sources, built with `make servtd_attest`.
+    - name: Set up the Intel(R) SGX SDK sources
+      id: sgx
+      uses: ./.github/actions/setup-sgx
+      with:
+        servtd: 'true'
+        branch: ${{ vars.SDK_SOURCE_BRANCH }}
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT }}  # Empty: github.token, enough for a public SDK repository
+
+    - name: Build Intel(R) SGX SSL for the Service TD
+      id: sgxssl
+      uses: ./.github/actions/setup-sgxssl
+      with:
+        servtd: 'true'
+
+    - name: Build the Service TD library
+      run: make -j"$(nproc)" qvl_core_servtd SGXSSL_PACKAGE_PATH="${{ steps.sgxssl.outputs.package }}"
+
+    - *list-headers
+
+    - name: Upload the Service TD library (CI build)
+      uses: ./.github/actions/upload-ci-build
+      with:
+        name: libqvl-servtd
+        path: |
+          Build/libqvl_core_servtd.a
+          ${{ steps.headers.outputs.patterns }}
+        details: |
+          Contents:      QvlCore Service TD library, Release, and the public headers
+          SGX SSL:       ${{ steps.sgxssl.outputs.provenance }}; link the same into the Service TD
+          SGX SDK:       source ${{ steps.sgx.outputs.sdk-source }}, built with `make servtd_attest`
+        releases: https://github.com/intel/confidential-computing.tee.dcap/releases  # DCAP ships this library
+
+  tests:
+    name: Unit tests and sample app
+    runs-on: ${{ vars.RUNNER_CI_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read  # run-gtest: find this job's check run
+      checks: write  # run-gtest: publish the results check and the counts
+
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #v6.0.2
+      with:
+        submodules: recursive
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT || github.token }}
+        persist-credentials: false
+
+    - name: Install dependencies
+      run: |
+        set -xeuo pipefail
+        sudo -E apt-get update
+        sudo -E apt-get install -y --no-install-recommends build-essential cmake perl
+        . /etc/os-release && echo "OS_ID=$ID-$VERSION_ID" >> "$GITHUB_ENV"
+
+    # QvlCore and its tests need the SGX headers.
+    - name: Install Intel(R) SGX headers
+      uses: ./.github/actions/setup-sgx
+      with:
+        packages: libsgx-headers
+        branch: ${{ vars.SDK_SOURCE_BRANCH }}
+        token: ${{ secrets.ALL_REPO_CONTENTS_READ_PAT }}  # Empty: the official release
+
+    # Hunter builds OpenSSL and GoogleTest (minutes).
+    - name: Restore the Hunter packages
+      uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8  # v6.0.0
+      with:
+        path: ~/.cache/hunter
+        key: hunter-${{ env.OS_ID }}-${{ hashFiles('Src/ThirdParty/hunter/**', 'Src/**/CMakeLists.txt') }}
+
+    # As Src/runUT does: the tests run from the installed tree.
+    - name: Build the tests and the sample app
+      working-directory: Src
+      run: |
+        set -xeuo pipefail
+        cmake -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release \
+          -DBUILD_TESTS=ON -DBUILD_ATTESTATION_APP=ON -DBUILD_QVL_TOKEN=ON
+        cmake --build cmake-build-release -j"$(nproc)"
+        cmake --install cmake-build-release
+        # Hunter's kept package sources (~2 GB, OpenSSL builds in-source) are not needed
+        # again. Dropped before the cache is saved: actions/cache cannot exclude inside a
+        # directory it saves.
+        rm -rf ~/.cache/hunter/_Base/*/*/*/Build/*/Source
+
+    - name: Run unit tests
+      uses: ./.github/actions/run-gtest
+      with:
+        command: ctest --output-on-failure
+        working-directory: Src/cmake-build-release
+        reports-dir: Src/Build/Release/dist/results
+        check-name: Unit tests (gtest) details
+        job-name: Unit tests and sample app  # must match the job's `name:`
+
+    # The sample collateral is fixed, so verify at a date it was valid: its TCB
+    # signing certificate expired on 2026-08-28 (2025-01-01 here).
+    - name: Run the sample app
+      working-directory: Src/Build/Release/dist/bin/sampleData
+      run: |
+        out=$(LD_LIBRARY_PATH=../../lib ../AttestationApp --expirationDate=1735689600 --qeIdentity=qeIdentity.json)
+        echo "$out"
+        grep -qx 'Verification results: true' <<< "$out" || { echo "::error::The sample quote did not verify"; exit 1; }

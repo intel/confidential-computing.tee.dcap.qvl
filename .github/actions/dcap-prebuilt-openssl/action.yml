@@ -1,0 +1,49 @@
+# Self-contained (this folder only), so it can be copied into other repositories as-is.
+name: Fetch DCAP's prebuilt OpenSSL
+description: >-
+  Downloads the OpenSSL headers and libraries that Intel(R) SGX DCAP builds and links its
+  host libraries against, checks the package against its published SHA-256 and extracts them.
+
+inputs:
+  version:
+    description: >-
+      DCAP release, e.g. 1.28, 'auto' for the latest one download.01.org lists, or empty for the
+      one DCAP's QuoteGeneration/download_prebuilt.sh pins.
+    default: ''
+
+outputs:
+  dir:
+    description: The OpenSSL directory, with inc/ and lib/linux64/.
+    value: ${{ steps.fetch.outputs.dir }}
+  provenance:
+    description: "'OpenSSL <version> from DCAP prebuilt <release>', for a provenance record."
+    value: ${{ steps.fetch.outputs.provenance }}
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch
+      id: fetch
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version || '1.28' }}  # What DCAP pins
+        REQUESTED: ${{ inputs.version || 'as DCAP pins' }}
+      run: |
+        set -euo pipefail
+        command -v wget >/dev/null || { sudo -E apt-get update && sudo -E apt-get install -y --no-install-recommends wget; }
+        dir=$RUNNER_TEMP/dcap-prebuilt
+        mkdir -p "$dir" && cd "$dir"
+        ver=$VERSION
+        if [ "$ver" = auto ]; then
+          url=https://download.01.org/intel-sgx/latest/dcap-latest/linux
+          ver=$(wget -qO- "$url/" | grep -oE 'prebuilt_dcap_[0-9.]+[0-9]\.tar\.gz' | sort -uV | tail -1 | sed -E 's/prebuilt_dcap_(.*)\.tar\.gz/\1/')
+        else
+          url=https://download.01.org/intel-sgx/sgx-dcap/$ver/linux
+        fi
+        [[ "$ver" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::Bad DCAP prebuilt version: '$ver'"; exit 1; }
+        wget -q "$url/prebuilt_dcap_$ver.tar.gz" "$url/SHA256SUM_prebuilt_dcap_$ver.cfg"
+        sha256sum -c "SHA256SUM_prebuilt_dcap_$ver.cfg"
+        tar -xzf "prebuilt_dcap_$ver.tar.gz" prebuilt/openssl
+        ossl=$(grep -oE 'OpenSSL [0-9.]+' prebuilt/openssl/inc/openssl/opensslv.h | head -1)
+        { echo "dir=$dir/prebuilt/openssl"; echo "provenance=$ossl from DCAP prebuilt $ver"; } >> "$GITHUB_OUTPUT"
+        echo "📦 $ossl from DCAP prebuilt \`$ver\` ($REQUESTED)" >> "$GITHUB_STEP_SUMMARY"
