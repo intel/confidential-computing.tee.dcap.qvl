@@ -1,0 +1,97 @@
+name: 🐞 Runtime / API bug
+description: A wrong verification result, a crash, or wrong behavior in the verification engine, QvlCore, QvlToken, or the public API.
+title: "[bug] <short summary>"
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to fill out this bug report! Please fill in what you can and use `n/a` when not applicable. Not sure this is the right form?
+        - A build failure → **🔨 Build issue**.
+        - Quote generation, collateral retrieval (QPL / PCCS), or the QvE → the [DCAP repository](https://github.com/intel/confidential-computing.tee.dcap).
+        - A "how do I…" question → the [community forum](https://community.intel.com/t5/Intel-Software-Guard-Extensions/bd-p/software-guard-extensions).
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Verification engine — AttestationLibrary, quote and signature checks, TCB status
+        - Collateral parsing — AttestationParsers, PCK certificates, CRLs, TCB info, identities
+        - QvlCore — quote verification API, supplemental data, Service TD
+        - QvlToken — attestation token, JSON/JWT handling
+        - Public header / API — qvl_core/include, qvl_token/include, engine API
+        - Sample app — AttestationApp, sampleData
+        - Shared support code — AttestationCommons
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "The DCAP release you consumed this through, and the commit of this repository if you know it (`git describe --tags --always`)."
+      placeholder: "DCAP 1.28 (QVL commit abc1234)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: flavor
+    attributes:
+      label: Which build
+      description: The flavors are compiled from the same sources but against different runtimes (OpenSSL vs. Intel(R) SGX SSL), and often behave differently.
+      options:
+        - Untrusted host library
+        - Trusted — inside an enclave, such as the QvE
+        - Service TD
+        - Several
+        - Don't know
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: OS and kernel
+      placeholder: "Ubuntu 26.04.1, kernel 6.5.0-35-generic / Windows Server 2025"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: |
+        Minimal, deterministic steps plus the smallest code snippet that triggers it — nothing gets a bug fixed faster.
+        For a wrong result, attach the quote, the collateral and the verification date you passed, or say it reproduces with the bundled `sampleData` (**redact** platform-identifying data).
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: For a wrong result, say which status you expected and why, e.g. which TCB level should have matched.
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the returned `quote3_error_t` or engine `Status` (e.g. `STATUS_TCB_OUT_OF_DATE`), the `sgx_ql_qv_result_t`, and for a crash a backtrace. Paste text rather than screenshots so it stays searchable.
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else? (logs, links, screenshots)
+      description: |
+        Drag logs or files straight in, and link related issues (`#123`). Redact secrets. A few things that often help:
+        - Did this change after a DCAP upgrade, or after the collateral was refreshed (TCB evaluation data number)?
+        - Do the host library and the enclave disagree on the same input?
+        - Is the verification date you supply the current time, or a fixed point?
+        - A log from the engine built with `-DBUILD_LOGS=ON`, if you have one.

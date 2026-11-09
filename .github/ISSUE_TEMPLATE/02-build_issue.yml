@@ -1,0 +1,81 @@
+name: 🔨 Build issue
+description: Failure or new warning when building this repository standalone, or when building it as part of Intel(R) SGX DCAP.
+title: "[build] <short summary>"
+labels: ["build", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository builds static archives and is consumed by DCAP; it ships no packages of its own.
+        Packaging and installation problems belong in the [DCAP repository](https://github.com/intel/confidential-computing.tee.dcap).
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where it breaks
+      options:
+        - "`make` — untrusted flavor (qvl_core_untrusted / qvl_token_untrusted)"
+        - "`make` — trusted flavor (qvl_core_trusted / qvl_token_trusted)"
+        - "`make qvl_core_servtd` — Service TD flavor"
+        - "Engine CMake build — qvl_engine/release, debug, runUT, tests, sample app"
+        - "Third-party fetch — Hunter (OpenSSL, GoogleTest, spdlog), jwt-cpp submodule or patch"
+        - "Windows — MSBuild projects, release.ps1"
+        - "Building as part of DCAP"
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Commit of this repository (`git describe --tags --always`), and the DCAP release if you are building through it."
+      placeholder: "abc1234, via DCAP 1.28"
+    validations:
+      required: true
+
+  - type: input
+    id: distro
+    attributes:
+      label: Build OS (distro + version)
+      placeholder: "Ubuntu 26.04.1 / Windows 11 + Visual Studio 2022"
+    validations:
+      required: true
+
+  - type: input
+    id: toolchain
+    attributes:
+      label: Toolchain versions
+      description: Provide gcc/clang and **binutils** (`as` / `ld`) versions as they are the usual culprits for source-build breakage. Add make/cmake/openssl versions if relevant, and the Intel(R) SGX SDK and Intel(R) SGX SSL versions for a trusted or Service TD build.
+      placeholder: "gcc 11.4.0, binutils 2.38, make 4.3, cmake 3.22.1, openssl 3.0.13"
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command(s) executed
+      description: "Include any variables you overrode (`SGX_SDK=`, `SGXSSL_PACKAGE_PATH=`, `OPENSSL_INCLUDE_DIR=`, `JWT_CPP_INC_PATH=`, `DEBUG=1`, `OUT_DIR=`), or the CMake `-D` options you passed."
+      placeholder: "make -j qvl_core_trusted SGX_SDK=/opt/intel/sgxsdk SGXSSL_PACKAGE_PATH=/opt/intel/sgxssl"
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error output
+      description: The failing lines plus ~30 lines of context. Hard to place? Capture the whole run (`<command> 2>&1 | tee build.log`) and attach it below. Trim unrelated noise.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: |
+        Logs, links, or anything unusual about the environment — proxy, air-gapped machine, container. A few things that often help:
+        - Is the jwt-cpp submodule initialised (`git submodule update --init`)? QvlToken needs it.
+        - Did a clean build change anything (`make clean`, `qvl_engine/clean`, or clearing the Hunter cache in `~/.cache/hunter`)?
+        - Hunter downloads third-party sources while configuring; is the machine behind a proxy or offline?

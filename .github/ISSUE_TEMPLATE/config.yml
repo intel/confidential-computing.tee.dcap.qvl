@@ -1,0 +1,10 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Usage question / how-to / design discussion
+    url: https://community.intel.com/t5/Intel-Software-Guard-Extensions/bd-p/software-guard-extensions
+    about: Not sure it's a bug? For "how do I…" and design questions, the community forum is the fastest way to get help.
+  - name: 🧭 Quote generation, collateral retrieval, PCCS, QvE, or other DCAP components
+    url: https://github.com/intel/confidential-computing.tee.dcap
+    about: >
+      This repository is the quote verification library only. For quote generation,
+      collateral retrieval (QPL / PCCS), the QvE build or packaging, start at DCAP.
