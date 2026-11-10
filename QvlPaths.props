@@ -7,12 +7,12 @@
 
     DcapRoot is the one input that points outside this repository: these libraries
     compile against DCAP headers, so it resolves to the DCAP tree that carries this
-    repository as its QuoteVerification\QVL submodule.
+    repository as its QuoteVerification\verification\QVL submodule.
   -->
   <PropertyGroup Label="QvlPaths">
     <QvlRootDir Condition="'$(QvlRootDir)'==''">$(MSBuildThisFileDirectory)</QvlRootDir>
     <QvlSrcDir Condition="'$(QvlSrcDir)'==''">$(QvlRootDir)Src\</QvlSrcDir>
     <QvlCoreSrcDir Condition="'$(QvlCoreSrcDir)'==''">$(QvlRootDir)qvl_core\</QvlCoreSrcDir>
-    <DcapRoot Condition="'$(DcapRoot)'==''">$(QvlRootDir)..\..\</DcapRoot>
+    <DcapRoot Condition="'$(DcapRoot)'==''">$(QvlRootDir)..\..\..\</DcapRoot>
   </PropertyGroup>
 </Project>
