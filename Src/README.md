@@ -22,6 +22,9 @@ This repository contains also a sample application that demonstrates use of QVL 
 This library provides a reference implementation for parsing ECDSA Attestation collateral (e.g. PCK certificates, TCB Information) provided by Provisioning Certification Service.
 It is used by Quote Verification Library.
 
+## Attestation Commons
+Utilities shared by the libraries above: OpenSSL helpers, byte and time handling, bounds-checked copying and logging.
+
 ## Build
 | Option | Description | Default |
 | ----- | ----- | :-----: |
@@ -52,7 +55,7 @@ Additional libraries will be downloaded and compiled during first build:
 
 To build test SGX enclave that includes Quote Verification Library additional libraries are required and should be provided by user:
 
-* Intel SGX SDK - https://software.intel.com/en-us/sgx/sdk
+* Intel SGX SDK - https://github.com/intel/confidential-computing.sgx.sdk
 * Intel SGX SSL - https://github.com/intel/intel-sgx-ssl (The version must be compatible with OpenSSL 3 and must be manually built by the user.)
 * gcc is used to build in this configuration.
 
@@ -112,7 +115,9 @@ To build enclave set BUILD_ENCLAVE option to ON like this:
 ./release -DBUILD_ENCLAVE=ON
 ```
 
-All libraries and sample app will be build with enclave support. To run them Intel SGX enabled platform is needed. Please refer to Intel SGX documentation for Intel SGX setup instructions (https://software.intel.com/en-us/sgx/sdk).
+All libraries and sample app will be build with enclave support.
+To run them Intel SGX enabled platform is needed.
+Please refer to Intel SGX documentation for Intel SGX setup instructions (https://cc-enabling.trustedservices.intel.com/intel-sgx-sw-installation-guide-linux/01/introduction/).
 
 NOTE: This configuration only builds enclave for test purposes.
 The production [Quote Verification Enclave](https://github.com/intel/confidential-computing.tee.dcap/tree/main/ae/QvE) is built by [Intel&reg; DCAP](https://github.com/intel/confidential-computing.tee.dcap) from these sources.
