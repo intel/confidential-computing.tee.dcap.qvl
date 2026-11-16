@@ -6,7 +6,7 @@
 #include <gtest/gtest.h>
 
 #include "qvl_token_internal.h"
-#include "sgx_qve_def.h"
+#include "qvl_common_defs.h"
 
 namespace intel::dcap::qvl_token::internal {
 

@@ -17,7 +17,7 @@ QvlToken is Linux only and has no Service TD flavour.
 
 The `qvl_result` claim is a string holding a serialized JSON object, which itself has a `qvl_result` array.
 The array holds one entry per verified element: the platform TCB, plus the enclave identity for an Intel&reg; SGX quote, or the Quoting Enclave identity and the TD identity for an Intel&reg; TDX quote.
-Each of these entries carries an `environment` (the entry's class ID and description, from [`sgx_qve_def.h`](../qvl_core/include/sgx_qve_def.h)), a `measurement` (such as the TCB status, TCB date and advisory IDs) and an `audit` section (the request ID, the verification date and, if given, the caller's nonce as `caller_nonce`).
+Each of these entries carries an `environment` (the entry's class ID and description, from [`qvl_common_defs.h`](../qvl_core/include/qvl_common_defs.h)), a `measurement` (such as the TCB status, TCB date and advisory IDs) and an `audit` section (the request ID, the verification date and, if given, the caller's nonce as `caller_nonce`).
 The array also holds objects without these sections: the SHA-384 hash of the quote (`quote_hash`, `algo`) and, if given, the `user_data`.
 
 </details>

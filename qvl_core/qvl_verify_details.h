@@ -27,7 +27,7 @@
 #include "SgxEcdsaAttestation/AttestationParsers.h"
 #include <sgx_qve_header.h>
 #include <sgx_ql_quote.h>
-#include "sgx_qve_def.h"
+#include "qvl_common_defs.h"
 
 /**
  * Everything qvl_core_verify_quote parsed on the way to its verdict.

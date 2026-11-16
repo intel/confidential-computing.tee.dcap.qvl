@@ -7,7 +7,7 @@
 #include <gmock/gmock.h>
 
 #include "qvl_core_internal.h"
-#include "sgx_qve_def.h"
+#include "qvl_common_defs.h"
 
 #include "MockCertificate.h"
 #include "MockCertificateChain.h"

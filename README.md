@@ -90,7 +90,7 @@ Consumers build against the headers in `include/` of QvlCore and QvlToken; the h
 | [`qvl_core/include/qvl_core.h`](qvl_core/include/qvl_core.h) | Verification API, every flavour |
 | [`qvl_core/include/qvl_core_servtd.h`](qvl_core/include/qvl_core_servtd.h) | Service TD entrypoint, used on top of `qvl_core.h` in the Service TD flavour |
 | [`qvl_token/include/qvl_token.h`](qvl_token/include/qvl_token.h) | Verification returning a QVT |
-| [`sgx_qve_def.h`](qvl_core/include/sgx_qve_def.h), [`qvl_intel_root_pub_key.h`](qvl_core/include/qvl_intel_root_pub_key.h) | Supporting: common definitions and the Intel&reg; SGX Root CA keys |
+| [`qvl_common_defs.h`](qvl_core/include/qvl_common_defs.h), [`qvl_intel_root_pub_key.h`](qvl_core/include/qvl_intel_root_pub_key.h) | Supporting: common definitions and the Intel&reg; SGX Root CA keys |
 
 See [QvlCore](qvl_core/README.md#public-interface) and [QvlToken](qvl_token/README.md#public-interface) for details.
 

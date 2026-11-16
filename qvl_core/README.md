@@ -30,7 +30,7 @@ The public headers are in [`include/`](include):
 | --- | --- |
 | [`qvl_core.h`](include/qvl_core.h) | Quote and collateral verification, the supplemental data queries, and TCB and platform helpers; it includes the engine API header `SgxEcdsaAttestation/QuoteVerification.h` and common attestation types from the Intel&reg; SGX SDK headers |
 | [`qvl_core_servtd.h`](include/qvl_core_servtd.h) | The Service TD entrypoint and the result structure it fills; Service TD flavour only, used on top of `qvl_core.h` |
-| [`sgx_qve_def.h`](include/sgx_qve_def.h) | Definitions shared by QvlCore, QvlToken and their callers, such as the evidence and report types |
+| [`qvl_common_defs.h`](include/qvl_common_defs.h) | Definitions shared by QvlCore, QvlToken and their callers, such as the evidence and report types |
 | [`qvl_intel_root_pub_key.h`](include/qvl_intel_root_pub_key.h) | Intel&reg; SGX Root CA public keys a caller can anchor on |
 
 Consumers such as Intel&reg; DCAP compile against these headers only, so a change under `include/` is a change of the consumer-facing interface; the Service TD result structure is also read by offset by Service TD callers.

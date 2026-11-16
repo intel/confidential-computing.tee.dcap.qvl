@@ -29,8 +29,8 @@
  *
  */
 
-#ifndef _SGX_QVE_DEF_H_
-#define _SGX_QVE_DEF_H_
+#ifndef _QVL_COMMON_DEFS_H_
+#define _QVL_COMMON_DEFS_H_
 
 #include <stdint.h>
 
@@ -145,4 +145,4 @@ typedef union _supp_ver_t{
 #pragma warning(pop)
 #endif
 
-#endif //_SGX_QVE_DEF_H_
+#endif //_QVL_COMMON_DEFS_H_

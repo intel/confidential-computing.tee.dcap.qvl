@@ -25,9 +25,9 @@
 #include "QuoteVerification/Quote.h"
 #include "SgxEcdsaAttestation/AttestationParsers.h"
 #include <sgx_qve_header.h>
-#include "sgx_qve_def.h"
+#include "qvl_common_defs.h"
 // Captured before qvl_core_servtd.h redefines FMSPC_SIZE; checked below. Keep both includes here.
-static constexpr int kQveDefFmspcSize = FMSPC_SIZE;
+static constexpr int kCommonDefsFmspcSize = FMSPC_SIZE;
 
 #include "qvl_core.h"
 #include "qvl_verify_details.h"
@@ -42,7 +42,7 @@ using namespace intel::sgx::dcap::constants;
 // Callers size-check against sgx_report2_body_t, the public type of the same report.
 static_assert(sizeof(sgx_report2_body_t) == TD_REPORT10_BYTE_LEN, "TD report 1.0 size mismatch");
 static_assert(sizeof(servtd_tdx_quote_suppl_data) == 822, "servtd_tdx_quote_suppl_data is MigTD's ABI");
-static_assert(kQveDefFmspcSize == FMSPC_SIZE, "FMSPC_SIZE differs between sgx_qve_def.h and qvl_core_servtd.h");
+static_assert(kCommonDefsFmspcSize == FMSPC_SIZE, "FMSPC_SIZE differs between qvl_common_defs.h and qvl_core_servtd.h");
 
 // tcbDate is left at 0 for the unversioned-module sentinel path (quote v>=4
 // with TEE_TCB_SVN[1]==0); callers use that as "no module date to fold in".

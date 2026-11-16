@@ -18,7 +18,7 @@
 #include <sgx_qve_header.h>
 #include <sgx_ql_lib_common.h>
 
-// Same value as sgx_qve_def.h; a different value there is a macro redefinition (deliberate error).
+// Same value as qvl_common_defs.h; a different value there is a macro redefinition (deliberate error).
 #define FMSPC_SIZE 6
 
 #pragma pack(push, 1)

@@ -49,7 +49,7 @@
 #include "Utils/TimeUtils.h"
 #include "SgxEcdsaAttestation/AttestationParsers.h"
 #include <sgx_qve_header.h>
-#include "sgx_qve_def.h"
+#include "qvl_common_defs.h"
 #include "qve_logic.h"
 #include "qvl_core.h"
 #include "qvl_core_internal.h"

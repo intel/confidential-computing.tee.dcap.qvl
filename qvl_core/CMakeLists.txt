@@ -65,7 +65,7 @@ endforeach()
 
 install(TARGETS ${PROJECT_NAME} DESTINATION lib)
 install(TARGETS ${PROJECT_NAME}Static DESTINATION lib)
-install(FILES include/qvl_core.h include/sgx_qve_def.h include/qvl_core_servtd.h include/qvl_intel_root_pub_key.h
+install(FILES include/qvl_core.h include/qvl_common_defs.h include/qvl_core_servtd.h include/qvl_intel_root_pub_key.h
         DESTINATION include)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "QvlCore")
