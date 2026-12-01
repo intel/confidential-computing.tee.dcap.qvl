@@ -12,6 +12,7 @@
 #include "SgxEcdsaAttestation/QuoteVerification.h"
 #include "SgxEcdsaAttestation/AttestationParsers.h"
 #include "qve_logic.h"
+#include "qvl_core_servtd_tcb.h"
 #include "QuoteVerification/QuoteConstants.h"
 #include "QuoteVerification/Quote.h"
 #include "QuoteVerification/QuoteStructures.h"
@@ -967,6 +968,109 @@ TEST(GetMatchingTcbLevelTest, TDX_Version3_TdxTcbSufficient) {
 
     // when/then: Should not throw because TDX TCB is sufficient
     EXPECT_NO_THROW(getMatchingTcbLevel(&tcb_info, pck_cert, quote));
+}
+
+TEST(ServtdGetMatchingTcbLevelTest, TDX_ExplicitTeeTcbSvn_MatchesOnItInsteadOfQuoteSvn) {
+    // given: a quote whose TEE_TCB_SVN meets the higher level, and a lower
+    // teeTcbSvn (as TEE_TCB_SVN2 can be) that meets only the lower one
+    MockTcbInfo tcb_info;
+    MockPckCertificate pck_cert;
+    TestQuote quote;
+
+    quote.setHeaderVersion(QUOTE_VERSION_4);
+    quote.setTeeType(TEE_TYPE_TDX);
+    quote.setTdReport10TeeTcbSvn({8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8});
+    const std::array<uint8_t, 16> teeTcbSvn2 = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
+
+    EXPECT_CALL(tcb_info, getVersion()).WillRepeatedly(Return(3));
+    EXPECT_CALL(tcb_info, getId()).WillRepeatedly(Return(TcbInfo::TDX_ID));
+
+    Tcb cert_tcb({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                 {10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}, 5);
+    EXPECT_CALL(pck_cert, getTcb()).WillRepeatedly(ReturnRef(cert_tcb));
+
+    std::vector<TcbComponent> sgx_components(16, TcbComponent(5));
+    TcbLevel high(TcbInfo::TDX_ID, sgx_components, std::vector<TcbComponent>(16, TcbComponent(8)), 4, "UpToDate", 0, {});
+    TcbLevel low(TcbInfo::TDX_ID, sgx_components, std::vector<TcbComponent>(16, TcbComponent(3)), 2, "OutOfDate", 0, {});
+    std::set<TcbLevel, std::greater<TcbLevel>> tcb_levels;
+    tcb_levels.insert(high);
+    tcb_levels.insert(low);
+
+    EXPECT_CALL(tcb_info, getTcbLevels()).WillRepeatedly(ReturnRef(tcb_levels));
+
+    // when/then: on the quote's own SVN it agrees with getMatchingTcbLevel()...
+    EXPECT_EQ(getMatchingTcbLevel(&tcb_info, pck_cert, quote).getStatus(), "UpToDate");
+    EXPECT_EQ(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, quote.getTeeTcbSvn()).getStatus(), "UpToDate");
+    // ...and on the explicit one it selects the level that SVN actually meets
+    EXPECT_EQ(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, teeTcbSvn2).getStatus(), "OutOfDate");
+}
+
+TEST(ServtdGetMatchingTcbLevelTest, TDX_VersionedExplicitTeeTcbSvn_SkipsComponents0And1) {
+    // given: an unversioned quote TEE_TCB_SVN (byte 1 is 0) and a versioned
+    // explicit one (byte 1 non-zero) whose components 0-1 are below the level
+    MockTcbInfo tcb_info;
+    MockPckCertificate pck_cert;
+    TestQuote quote;
+
+    quote.setHeaderVersion(QUOTE_VERSION_4);
+    quote.setTeeType(TEE_TYPE_TDX);
+    quote.setTdReport10TeeTcbSvn({5, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5});
+    const std::array<uint8_t, 16> teeTcbSvn2 = {0, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+
+    EXPECT_CALL(tcb_info, getVersion()).WillRepeatedly(Return(3));
+    EXPECT_CALL(tcb_info, getId()).WillRepeatedly(Return(TcbInfo::TDX_ID));
+
+    Tcb cert_tcb({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                 {10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}, 5);
+    EXPECT_CALL(pck_cert, getTcb()).WillRepeatedly(ReturnRef(cert_tcb));
+
+    std::vector<TcbComponent> sgx_components(16, TcbComponent(5));
+    std::vector<TcbComponent> tdx_components(16, TcbComponent(5));
+    TcbLevel level1(TcbInfo::TDX_ID, sgx_components, tdx_components, 3, "UpToDate", 0, {});
+    std::set<TcbLevel, std::greater<TcbLevel>> tcb_levels;
+    tcb_levels.insert(level1);
+
+    EXPECT_CALL(tcb_info, getTcbLevels()).WillRepeatedly(ReturnRef(tcb_levels));
+
+    // when/then: the quote's own SVN is checked on all 16 components and fails...
+    EXPECT_THROW(getMatchingTcbLevel(&tcb_info, pck_cert, quote), quote3_error_t);
+    // ...while the versioning comes from the explicit SVN, so it skips 0-1 and matches
+    EXPECT_EQ(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, teeTcbSvn2).getStatus(), "UpToDate");
+}
+
+TEST(ServtdGetMatchingTcbLevelTest, TDX_UnversionedExplicitTeeTcbSvn_ChecksComponent0) {
+    // given: a versioned quote TEE_TCB_SVN (byte 1 non-zero) and an unversioned
+    // explicit one (byte 1 is 0) whose component 0 is below the level
+    MockTcbInfo tcb_info;
+    MockPckCertificate pck_cert;
+    TestQuote quote;
+
+    quote.setHeaderVersion(QUOTE_VERSION_4);
+    quote.setTeeType(TEE_TYPE_TDX);
+    quote.setTdReport10TeeTcbSvn({0, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5});
+    const std::array<uint8_t, 16> teeTcbSvn2 = {3, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+
+    EXPECT_CALL(tcb_info, getVersion()).WillRepeatedly(Return(3));
+    EXPECT_CALL(tcb_info, getId()).WillRepeatedly(Return(TcbInfo::TDX_ID));
+
+    Tcb cert_tcb({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                 {10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}, 5);
+    EXPECT_CALL(pck_cert, getTcb()).WillRepeatedly(ReturnRef(cert_tcb));
+
+    // Components 0-1 require 0, so only component 0 of the explicit SVN can fail
+    std::vector<TcbComponent> sgx_components(16, TcbComponent(5));
+    std::vector<TcbComponent> tdx_components(16, TcbComponent(5));
+    tdx_components[1] = TcbComponent(0);
+    TcbLevel level1(TcbInfo::TDX_ID, sgx_components, tdx_components, 3, "UpToDate", 0, {});
+    std::set<TcbLevel, std::greater<TcbLevel>> tcb_levels;
+    tcb_levels.insert(level1);
+
+    EXPECT_CALL(tcb_info, getTcbLevels()).WillRepeatedly(ReturnRef(tcb_levels));
+
+    // when/then: the versioned quote SVN skips components 0-1 and matches...
+    EXPECT_EQ(getMatchingTcbLevel(&tcb_info, pck_cert, quote).getStatus(), "UpToDate");
+    // ...while the unversioned explicit SVN is checked on component 0 too and fails
+    EXPECT_THROW(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, teeTcbSvn2), quote3_error_t);
 }
 
 TEST(GetMatchingTcbLevelTest, SGX_TeeType_WithTdxId_SkipsTdxCheck) {

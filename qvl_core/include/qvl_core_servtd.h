@@ -26,12 +26,60 @@
 #define MISCSELECTMASK_LEN 4
 #define ATTRIBUTESELECTMASK_LEN 16
 #define TCB_STATUS_LEN  32
+// Fits every TCB status name, the longest being "TDRelaunchAdvisedConfigurationNeeded" (36 characters).
+// TCB_STATUS_LEN does not: "ConfigurationAndSWHardeningNeeded" is 33 characters.
+#define TCB_STATUS_EX_LEN  40
+// Written instead of a TCB status name that does not fit its field. Not a TCB status.
+#define TCB_STATUS_NAME_TOO_LONG "ERR_StatusNameTooLong"
 
 /*
  * Public ABI of DCAP's Service TD attestation library (servtd_attest): external
  * callers read it by offset, e.g. MigTD's src/attestation/src/lib.rs and
  * src/policy/src/lib.rs (https://github.com/intel/MigTD).
  * Consider backward-compatibility with existing clients on ANY change.
+ *
+ * Per-component TCB evaluation. Each component reports the tcbDate and the
+ * tcbStatus of the TCB level it matched in the collateral:
+ *   - platform: the TDX TCB Info TCB level (SGX TCB components, PCE SVN and
+ *     TDX TCB components);
+ *   - TDX Module: the TDX Module identity TCB level. An unversioned module
+ *     (TEE_TCB_SVN[1] == 0) has no module identity; its SVN is matched as part
+ *     of the platform TCB level, so it reports the platform's date and status;
+ *   - attestation module: the Quoting Enclave identity TCB level.
+ * tcb_date / tcb_date_current are the minimum over the three components.
+ *
+ * tcb_status is the combined status: the verification result of
+ * qvl_core_verify_quote() for the same quote and collateral, over the platform,
+ * the TDX Module and the attestation module, including the TD relaunch advice
+ * that compares TEE_TCB_SVN with TEE_TCB_SVN2. platform_tcb_status and
+ * platform_tcb_status_current are the platform's only.
+ *
+ * There is no combined status on TEE_TCB_SVN2 (tcb_status_current in the
+ * generic supplemental data): a TCB_STATUS_EX_LEN string would not fit the
+ * 1024-byte buffer MigTD passes. A caller derives it from
+ * platform_tcb_status_current, tdx_module_tcb_status_current and
+ * attestation_module_tcb_status the way qvl_core_verify_quote() combines
+ * statuses: start from the platform status; if either of the other two is
+ * "OutOfDate", "UpToDate" and "SWHardeningNeeded" become "OutOfDate", and
+ * "ConfigurationNeeded" and "ConfigurationAndSWHardeningNeeded" become
+ * "OutOfDateConfigurationNeeded"; if either is "Revoked", the result is
+ * "Revoked". As in the generic supplemental data, it carries no TD relaunch
+ * advice.
+ *
+ * A status name that does not fit its field is replaced by
+ * TCB_STATUS_NAME_TOO_LONG ("ERR_StatusNameTooLong") rather than failing the
+ * verification. Today that happens only in platform_tcb_status, which is
+ * TCB_STATUS_LEN bytes for compatibility, and only for
+ * "ConfigurationAndSWHardeningNeeded"; the TCB_STATUS_EX_LEN fields hold every
+ * current name.
+ *
+ * The *_current fields repeat the evaluation on TEE_TCB_SVN2, the TDX Module SVN
+ * after a TD-preserving update, as tcb_date_current does in the generic
+ * supplemental data. A quote without TEE_TCB_SVN2 (version 4, or a TD report
+ * 1.0 body) cannot report such an update, so its *_current fields equal their
+ * TEE_TCB_SVN counterparts.
+ *
+ * Status fields are NUL-terminated TCB status names as in the collateral.
  */
 struct servtd_tdx_quote_suppl_data {
         sgx_report2_body_t         quote_body;           /*     0   584 */
@@ -49,12 +97,20 @@ struct servtd_tdx_quote_suppl_data {
         sgx_measurement_t          mr_signer;            /*   698    32 */
         sgx_prod_id_t              isv_prod_id;          /*   730     2 */
         sgx_isv_svn_t              isv_svn;              /*   732     2 */
-        time_t                     tcb_date;             /*   734     8 */ /* Effective TCB date: min(platform_tcb_date, qe_tcb_date, matched TDX Module identity tcbDate when TEE_TCB_SVN[1] > 0) */
-        char                       tcb_status[TCB_STATUS_LEN];           /*   742    32 */
+        time_t                     tcb_date;             /*   734     8 */ /* min(platform_tcb_date, attestation_module_tcb_date, tdx_module_tcb_date) */
+        char                       platform_tcb_status[TCB_STATUS_LEN];  /*   742    32 */ /* Platform only; formerly tcb_status. "ConfigurationAndSWHardeningNeeded" does not fit: TCB_STATUS_NAME_TOO_LONG is written instead */
         time_t                     platform_tcb_date;    /*   774     8 */
-        time_t                     qe_tcb_date;          /*   782     8 */
-        char                       qe_tcb_status[TCB_STATUS_LEN];        /*   790    32 */
-                                                         /* size: 822 */
+        time_t                     attestation_module_tcb_date;          /*   782     8 */ /* Quoting Enclave; formerly qe_tcb_date */
+        char                       attestation_module_tcb_status[TCB_STATUS_LEN]; /*   790    32 */ /* Quoting Enclave; formerly qe_tcb_status */
+        time_t                     tdx_module_tcb_date;  /*   822     8 */
+        char                       tdx_module_tcb_status[TCB_STATUS_EX_LEN];      /*   830    40 */
+        time_t                     platform_tcb_date_current;            /*   870     8 */
+        char                       platform_tcb_status_current[TCB_STATUS_EX_LEN]; /*   878    40 */ /* Platform only */
+        time_t                     tdx_module_tcb_date_current;          /*   918     8 */
+        char                       tdx_module_tcb_status_current[TCB_STATUS_EX_LEN]; /*   926    40 */
+        time_t                     tcb_date_current;                     /*   966     8 */ /* min(platform_tcb_date_current, attestation_module_tcb_date, tdx_module_tcb_date_current) */
+        char                       tcb_status[TCB_STATUS_EX_LEN];        /*   974    40 */ /* Combined, as the verification result; no _current counterpart, see above */
+                                                         /* size: 1014 */
 };
 
 #pragma pack(pop)
