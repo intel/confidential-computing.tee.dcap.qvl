@@ -1005,9 +1005,10 @@ TEST(ServtdGetMatchingTcbLevelTest, TDX_ExplicitTeeTcbSvn_MatchesOnItInsteadOfQu
     EXPECT_EQ(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, teeTcbSvn2).getStatus(), "OutOfDate");
 }
 
-TEST(ServtdGetMatchingTcbLevelTest, TDX_VersionedExplicitTeeTcbSvn_SkipsComponents0And1) {
-    // given: an unversioned quote TEE_TCB_SVN (byte 1 is 0) and a versioned
-    // explicit one (byte 1 non-zero) whose components 0-1 are below the level
+TEST(ServtdGetMatchingTcbLevelTest, TDX_ExplicitTeeTcbSvnMajorVersionNonZero_SkipsComponents0And1) {
+    // given: a quote TEE_TCB_SVN with TDX Module major version 0 (byte 1 is 0)
+    // and an explicit one with a non-zero major version whose components 0-1
+    // are below the level
     MockTcbInfo tcb_info;
     MockPckCertificate pck_cert;
     TestQuote quote;
@@ -1038,9 +1039,10 @@ TEST(ServtdGetMatchingTcbLevelTest, TDX_VersionedExplicitTeeTcbSvn_SkipsComponen
     EXPECT_EQ(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, teeTcbSvn2).getStatus(), "UpToDate");
 }
 
-TEST(ServtdGetMatchingTcbLevelTest, TDX_UnversionedExplicitTeeTcbSvn_ChecksComponent0) {
-    // given: a versioned quote TEE_TCB_SVN (byte 1 non-zero) and an unversioned
-    // explicit one (byte 1 is 0) whose component 0 is below the level
+TEST(ServtdGetMatchingTcbLevelTest, TDX_ExplicitTeeTcbSvnMajorVersion0_ChecksComponent0) {
+    // given: a quote TEE_TCB_SVN with a non-zero TDX Module major version
+    // (byte 1 non-zero) and an explicit one with major version 0 (byte 1 is 0)
+    // whose component 0 is below the level
     MockTcbInfo tcb_info;
     MockPckCertificate pck_cert;
     TestQuote quote;
@@ -1067,10 +1069,30 @@ TEST(ServtdGetMatchingTcbLevelTest, TDX_UnversionedExplicitTeeTcbSvn_ChecksCompo
 
     EXPECT_CALL(tcb_info, getTcbLevels()).WillRepeatedly(ReturnRef(tcb_levels));
 
-    // when/then: the versioned quote SVN skips components 0-1 and matches...
+    // when/then: the quote SVN with a non-zero major version skips components 0-1 and matches...
     EXPECT_EQ(getMatchingTcbLevel(&tcb_info, pck_cert, quote).getStatus(), "UpToDate");
-    // ...while the unversioned explicit SVN is checked on component 0 too and fails
+    // ...while the major-version-0 explicit SVN is checked on component 0 too and fails
     EXPECT_THROW(servtd_tcb::getMatchingTcbLevel(&tcb_info, pck_cert, quote, teeTcbSvn2), quote3_error_t);
+}
+
+TEST(ServtdHasTdxModuleIdentityTest, TDX_MajorVersion0_HasNoIdentity) {
+    // given: a v4 quote and a TEE_TCB_SVN with TDX Module major version 0
+    TestQuote quote;
+    quote.setHeaderVersion(QUOTE_VERSION_4);
+    const std::array<uint8_t, 16> teeTcbSvn = {3, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+
+    // when/then: TDX Module 1.0 has no module identity
+    EXPECT_FALSE(servtd_tcb::hasTdxModuleIdentity(quote, teeTcbSvn));
+}
+
+TEST(ServtdHasTdxModuleIdentityTest, TDX_MajorVersionNonZero_HasIdentity) {
+    // given: a v4 quote and a TEE_TCB_SVN with a non-zero TDX Module major version
+    TestQuote quote;
+    quote.setHeaderVersion(QUOTE_VERSION_4);
+    const std::array<uint8_t, 16> teeTcbSvn = {3, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+
+    // when/then: the module has an identity, whatever date its TCB level carries
+    EXPECT_TRUE(servtd_tcb::hasTdxModuleIdentity(quote, teeTcbSvn));
 }
 
 TEST(GetMatchingTcbLevelTest, SGX_TeeType_WithTdxId_SkipsTdxCheck) {
