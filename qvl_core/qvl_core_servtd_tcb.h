@@ -24,6 +24,15 @@
 
 namespace servtd_tcb {
 
+// Whether the TDX Module has a TDX Module identity in the TCB Info. A module
+// with major version 0 (quote v>=4 with teeTcbSvn[1] == 0, i.e. TDX Module 1.0)
+// has none: its SVN is matched as part of the platform TCB level.
+inline bool hasTdxModuleIdentity(const intel::sgx::dcap::Quote& quote,
+                                 const std::array<uint8_t, 16>& teeTcbSvn)
+{
+    return !(quote.getHeader().version > intel::sgx::dcap::constants::QUOTE_VERSION_3 && teeTcbSvn[1] == 0);
+}
+
 inline bool isTdxTcbHigherOrEqual(const intel::sgx::dcap::Quote& quote,
                                   const std::array<uint8_t, 16>& teeTcbSvn,
                                   const json::TcbLevel& tcbLevel)

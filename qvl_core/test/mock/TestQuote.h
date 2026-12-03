@@ -34,6 +34,14 @@ public:
     void setTdReport15ExTeeTcbSvn(const std::array<uint8_t, 16>& svn) {
         tdReport15Ex.teeTcbSvn = svn;
     }
+
+    void setBodyType(uint16_t bodyType) {
+        body.bodyType = bodyType;
+    }
+
+    void setTdReport15TeeTcbSvn2(const std::array<uint8_t, 16>& svn) {
+        tdReport15.teeTcbSvn2 = svn;
+    }
 };
 
 }}} // namespace intel::sgx::dcap
