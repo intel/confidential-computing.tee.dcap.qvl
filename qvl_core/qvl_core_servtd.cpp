@@ -30,6 +30,9 @@
 // Captured before qvl_core_servtd.h redefines FMSPC_SIZE; checked below. Keep both includes here.
 static constexpr int kCommonDefsFmspcSize = FMSPC_SIZE;
 
+#include <memory>
+#include <new>
+
 #include "qvl_core.h"
 #include "qvl_verify_details.h"
 #include "qve_logic.h"
@@ -43,15 +46,40 @@ using namespace intel::sgx::dcap::constants;
 
 // Callers size-check against sgx_report2_body_t, the public type of the same report.
 static_assert(sizeof(sgx_report2_body_t) == TD_REPORT10_BYTE_LEN, "TD report 1.0 size mismatch");
-static_assert(sizeof(servtd_tdx_quote_suppl_data) == 1014, "servtd_tdx_quote_suppl_data is MigTD's ABI");
+static_assert(sizeof(servtd_tdx_quote_suppl_data) == 838, "servtd_tdx_quote_suppl_data is MigTD's ABI");
 // MigTD passes a 1024-byte buffer (DCAP's TDX_MIGR_SUPPL_DATA_SIZE).
 static_assert(sizeof(servtd_tdx_quote_suppl_data) <= 1024, "servtd_tdx_quote_suppl_data outgrew MigTD's buffer");
-static_assert(offsetof(servtd_tdx_quote_suppl_data, tdx_module_tcb_date) == 822,
-              "Fields are only ever appended: existing offsets are MigTD's ABI");
+// The offsets documented in qvl_core_servtd.h: callers read the record by offset.
+#define SERVTD_ASSERT_OFFSET(field, offset) \
+    static_assert(offsetof(servtd_tdx_quote_suppl_data, field) == (offset), #field " moved: callers read it by offset")
+SERVTD_ASSERT_OFFSET(major_version, 0);
+SERVTD_ASSERT_OFFSET(minor_version, 2);
+SERVTD_ASSERT_OFFSET(size, 4);
+SERVTD_ASSERT_OFFSET(quote_body, 8);
+SERVTD_ASSERT_OFFSET(isv_svn, 740);
+SERVTD_ASSERT_OFFSET(tcb_level_date_tag, 742);
+SERVTD_ASSERT_OFFSET(tcb_status, 750);
+SERVTD_ASSERT_OFFSET(tcb_eval_ref_num, 754);
+SERVTD_ASSERT_OFFSET(platform_tcb_level_date_tag, 758);
+SERVTD_ASSERT_OFFSET(platform_tcb_status, 766);
+SERVTD_ASSERT_OFFSET(platform_tcb_eval_ref_num, 770);
+SERVTD_ASSERT_OFFSET(tdx_module_tcb_level_date_tag, 774);
+SERVTD_ASSERT_OFFSET(tdx_module_tcb_status, 782);
+SERVTD_ASSERT_OFFSET(attestation_module_tcb_level_date_tag, 786);
+SERVTD_ASSERT_OFFSET(attestation_module_tcb_status, 794);
+SERVTD_ASSERT_OFFSET(attestation_module_tcb_eval_ref_num, 798);
+SERVTD_ASSERT_OFFSET(tcb_date_current, 802);
+SERVTD_ASSERT_OFFSET(tcb_status_current, 810);
+SERVTD_ASSERT_OFFSET(platform_tcb_date_current, 814);
+SERVTD_ASSERT_OFFSET(platform_tcb_status_current, 822);
+SERVTD_ASSERT_OFFSET(tdx_module_tcb_date_current, 826);
+SERVTD_ASSERT_OFFSET(tdx_module_tcb_status_current, 834);
+#undef SERVTD_ASSERT_OFFSET
 static_assert(kCommonDefsFmspcSize == FMSPC_SIZE, "FMSPC_SIZE differs between qvl_common_defs.h and qvl_core_servtd.h");
 
-// tcbDate/tcbStatus are left at 0/empty for the unversioned-module sentinel path
-// (quote v>=4 with teeTcbSvn[1]==0); callers substitute the platform's for them.
+// tcbDate/tcbStatus are left at 0/empty for a TDX Module without a module
+// identity (servtd_tcb::hasTdxModuleIdentity()); callers substitute the
+// platform's for them.
 static int getTdxModuleTcblevel(const json::TcbInfo* tcbInfo,
     const Quote& quote, const std::array<uint8_t, 16>& teeTcbSvn,
     uint8_t& tcbLevel, time_t& tcbDate, std::string& tcbStatus)
@@ -62,7 +90,7 @@ static int getTdxModuleTcblevel(const json::TcbInfo* tcbInfo,
     tcbDate = 0;
     tcbStatus.clear();
 
-    if (quote.getHeader().version > intel::sgx::dcap::constants::QUOTE_VERSION_3 && tdxModuleVersion == 0)
+    if (!servtd_tcb::hasTdxModuleIdentity(quote, teeTcbSvn))
     {
         return 0;
     }
@@ -97,42 +125,29 @@ static int getTdxModuleTcblevel(const json::TcbInfo* tcbInfo,
     return 0;
 }
 
-// Copies a TCB status name NUL-terminated, or TCB_STATUS_NAME_TOO_LONG if it does not fit.
-template <size_t N>
-static void copyTcbStatus(char (&dst)[N], const std::string& status)
+// The sgx_ql_qv_result_t of a TCB status name; SGX_QL_QV_RESULT_UNSPECIFIED if the name is not one.
+// Callers assign the result by value: the record is packed, so its status fields may be misaligned.
+static sgx_ql_qv_result_t toTcbStatus(const std::string& status)
 {
-    static_assert(sizeof(TCB_STATUS_NAME_TOO_LONG) <= N, "TCB_STATUS_NAME_TOO_LONG must fit");
-    const std::string& name = (status.length() > N - 1) ? std::string(TCB_STATUS_NAME_TOO_LONG) : status;
-    std::copy_n(name.c_str(), name.length(), dst);
-    dst[name.length()] = '\0';
+    return tcb_status_string_to_ql_qve_result(status.c_str());
 }
 
-// TCB status name of a verification result, as in the collateral; nullptr if it has none.
-static constexpr const char* qvResultToTcbStatus(sgx_ql_qv_result_t result)
+// True if the verification result is a TCB status.
+static constexpr bool isTcbStatus(sgx_ql_qv_result_t result)
 {
     switch (result) {
-        case SGX_QL_QV_RESULT_OK:                              return "UpToDate";
-        case SGX_QL_QV_RESULT_SW_HARDENING_NEEDED:             return "SWHardeningNeeded";
-        case SGX_QL_QV_RESULT_CONFIG_NEEDED:                   return "ConfigurationNeeded";
-        case SGX_QL_QV_RESULT_CONFIG_AND_SW_HARDENING_NEEDED:  return "ConfigurationAndSWHardeningNeeded";
-        case SGX_QL_QV_RESULT_OUT_OF_DATE:                     return "OutOfDate";
-        case SGX_QL_QV_RESULT_OUT_OF_DATE_CONFIG_NEEDED:       return "OutOfDateConfigurationNeeded";
-        case SGX_QL_QV_RESULT_REVOKED:                         return "Revoked";
-        case TEE_QV_RESULT_TD_RELAUNCH_ADVISED:                return "TDRelaunchAdvised";
-        case TEE_QV_RESULT_TD_RELAUNCH_ADVISED_CONFIG_NEEDED:  return "TDRelaunchAdvisedConfigurationNeeded";
-        default:                                               return nullptr;
-    }
-}
-
-static constexpr const char* tcbStatusToString(TcbStatus status)
-{
-    switch (status) {
-        case TcbStatus::UpToDate:                     return "UpToDate";
-        case TcbStatus::ConfigurationNeeded:          return "ConfigurationNeeded";
-        case TcbStatus::OutOfDate:                    return "OutOfDate";
-        case TcbStatus::OutOfDateConfigurationNeeded: return "OutOfDateConfigurationNeeded";
-        case TcbStatus::Revoked:                      return "Revoked";
-        default:                                      return "Unknown";
+        case SGX_QL_QV_RESULT_OK:
+        case SGX_QL_QV_RESULT_SW_HARDENING_NEEDED:
+        case SGX_QL_QV_RESULT_CONFIG_NEEDED:
+        case SGX_QL_QV_RESULT_CONFIG_AND_SW_HARDENING_NEEDED:
+        case SGX_QL_QV_RESULT_OUT_OF_DATE:
+        case SGX_QL_QV_RESULT_OUT_OF_DATE_CONFIG_NEEDED:
+        case SGX_QL_QV_RESULT_REVOKED:
+        case TEE_QV_RESULT_TD_RELAUNCH_ADVISED:
+        case TEE_QV_RESULT_TD_RELAUNCH_ADVISED_CONFIG_NEEDED:
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -180,7 +195,8 @@ static quote3_error_t servtd_set_quote_supplemental_data(
     const Quote &quote, const x509::PckCertificate &pckCert,
     const json::TcbInfo *tcb_info_obj, const uint8_t *p_fmspc, size_t p_fmspc_size,
     const json::IdentityTcbLevel &qe_tcb_info, const json::EnclaveIdentity &enclaveIdentity,
-    sgx_ql_qv_result_t quote_verification_result, uint8_t *p_servtd_supplemental_data,
+    sgx_ql_qv_result_t quote_verification_result, const sgx_ql_qv_supplemental_t &supplemental,
+    uint8_t *p_servtd_supplemental_data,
     uint32_t *p_servtd_supplemental_data_size) {
 
     if (tcb_info_obj == NULL) {
@@ -208,8 +224,8 @@ static quote3_error_t servtd_set_quote_supplemental_data(
     // For V4 quote return sgx_report2_body_t directly, for V5 quote return
     // report body w/o mr_servicetd & tee_tcb_svn2
 
-    if (memcpy_s(reinterpret_cast<uint8_t *>(p_servtd_suppl_data),
-                 sizeof(sgx_report2_body_t),
+    if (memcpy_s(reinterpret_cast<uint8_t *>(&p_servtd_suppl_data->quote_body),
+                 sizeof(p_servtd_suppl_data->quote_body),
                  reinterpret_cast<const uint8_t *>(&(quote.getTdReport10())),
                  intel::sgx::dcap::constants::TD_REPORT10_BYTE_LEN) != 0) {
         return SGX_QL_ERROR_UNEXPECTED;
@@ -236,20 +252,32 @@ static quote3_error_t servtd_set_quote_supplemental_data(
         }
     }
 
-    p_servtd_suppl_data->platform_tcb_date = tcb.getTcbDate();
+    // Named as in the generic supplemental data of this verification: copied from it.
+    p_servtd_suppl_data->tcb_level_date_tag = supplemental.tcb_level_date_tag;
+    p_servtd_suppl_data->platform_tcb_level_date_tag = supplemental.platform_tcb_level_date_tag;
+    p_servtd_suppl_data->attestation_module_tcb_level_date_tag = supplemental.qe_iden_tcb_level_date_tag;
+    p_servtd_suppl_data->attestation_module_tcb_status = supplemental.qe_iden_status;
+    p_servtd_suppl_data->tcb_eval_ref_num = supplemental.tcb_eval_ref_num;
+    p_servtd_suppl_data->attestation_module_tcb_eval_ref_num = supplemental.qe_iden_tcb_eval_ref_num;
+    p_servtd_suppl_data->tcb_date_current = supplemental.tcb_date_current;
+    p_servtd_suppl_data->tcb_status_current = supplemental.tcb_status_current;
+    if (!isTcbStatus(quote_verification_result) || !isTcbStatus(supplemental.qe_iden_status) ||
+        !isTcbStatus(supplemental.tcb_status_current)) {
+        return SGX_QL_ERROR_UNEXPECTED;
+    }
+    p_servtd_suppl_data->tcb_status = quote_verification_result;
 
+    // Service TD only. The platform status is that of the TCB level that gives
+    // platform_tcb_level_date_tag.
     auto st = tcb.getStatus();
-    copyTcbStatus(p_servtd_suppl_data->platform_tcb_status, st);
+    const sgx_ql_qv_result_t platform_status = toTcbStatus(st);
+    if (platform_status == SGX_QL_QV_RESULT_UNSPECIFIED) {
+        return SGX_QL_ERROR_UNEXPECTED;
+    }
+    p_servtd_suppl_data->platform_tcb_status = platform_status;
+    p_servtd_suppl_data->platform_tcb_eval_ref_num = tcb_info_obj->getTcbEvaluationDataNumber();
 
-    // Get the attestation module's (QE's) TCB date and TCB status
-    p_servtd_suppl_data->attestation_module_tcb_date = qe_tcb_info.getTcbDate();
-
-    copyTcbStatus(p_servtd_suppl_data->attestation_module_tcb_status,
-                  tcbStatusToString(qe_tcb_info.getTcbStatus()));
-
-    // Get Tdx Module major version and matched module TCB date and status. The
-    // date participates in the effective tcb_date below, matching generic QVL
-    // (EvaluateTcb.cpp) and Intel TDX TCB Info V4.
+    // TDX Module major version and matched module TCB date and status.
     p_servtd_suppl_data->tdx_module_major_ver = quote.getTeeTcbSvn()[1];
     uint8_t matchedTcbLevel = 0;
     time_t tdx_module_tcb_date = 0;
@@ -264,16 +292,18 @@ static quote3_error_t servtd_set_quote_supplemental_data(
         return SGX_QL_TDX_MODULE_MISMATCH;
     }
 
-    // An unversioned module has no TDX Module identity: its SVN is matched as
-    // part of the platform TCB level, so that level's date and status are the module's.
-    const bool versioned_module = (tdx_module_tcb_date != 0);
-    p_servtd_suppl_data->tdx_module_tcb_date =
-        versioned_module ? tdx_module_tcb_date : p_servtd_suppl_data->platform_tcb_date;
-    copyTcbStatus(p_servtd_suppl_data->tdx_module_tcb_status,
-                  versioned_module ? tdx_module_tcb_status : st);
-    p_servtd_suppl_data->tcb_date = std::min({p_servtd_suppl_data->platform_tcb_date,
-                                              p_servtd_suppl_data->attestation_module_tcb_date,
-                                              p_servtd_suppl_data->tdx_module_tcb_date});
+    // A TDX Module with major version 0 (TDX Module 1.0) has no module identity:
+    // its SVN is matched as part of the platform TCB level, so that level's date
+    // and status are the module's. Decided by the major version rather than by
+    // a zero date: a module TCB level dated 1970-01-01 also parses to 0.
+    const bool module_has_identity = servtd_tcb::hasTdxModuleIdentity(quote, quote.getTeeTcbSvn());
+    p_servtd_suppl_data->tdx_module_tcb_level_date_tag =
+        module_has_identity ? tdx_module_tcb_date : p_servtd_suppl_data->platform_tcb_level_date_tag;
+    const sgx_ql_qv_result_t tdx_module_status = toTcbStatus(module_has_identity ? tdx_module_tcb_status : st);
+    if (tdx_module_status == SGX_QL_QV_RESULT_UNSPECIFIED) {
+        return SGX_QL_ERROR_UNEXPECTED;
+    }
+    p_servtd_suppl_data->tdx_module_tcb_status = tdx_module_status;
 
     // Same evaluation on TEE_TCB_SVN2, gated as in generic QVL (TcbLevelCheck.cpp).
     // The attestation module does not depend on TEE_TCB_SVN2.
@@ -287,35 +317,33 @@ static quote3_error_t servtd_set_quote_supplemental_data(
                                  tdx_module_tcb_date2, tdx_module_tcb_status2) != 0) {
             return SGX_QL_TDX_MODULE_MISMATCH;
         }
-        const bool versioned_module2 = (tdx_module_tcb_date2 != 0);
+        const bool module_has_identity2 = servtd_tcb::hasTdxModuleIdentity(quote, teeTcbSvn2);
         p_servtd_suppl_data->platform_tcb_date_current = tcb2.getTcbDate();
         p_servtd_suppl_data->tdx_module_tcb_date_current =
-            versioned_module2 ? tdx_module_tcb_date2 : p_servtd_suppl_data->platform_tcb_date_current;
-        copyTcbStatus(p_servtd_suppl_data->platform_tcb_status_current, tcb2.getStatus());
-        copyTcbStatus(p_servtd_suppl_data->tdx_module_tcb_status_current,
-                      versioned_module2 ? tdx_module_tcb_status2 : tcb2.getStatus());
-        p_servtd_suppl_data->tcb_date_current = std::min({p_servtd_suppl_data->platform_tcb_date_current,
-                                                          p_servtd_suppl_data->attestation_module_tcb_date,
-                                                          p_servtd_suppl_data->tdx_module_tcb_date_current});
+            module_has_identity2 ? tdx_module_tcb_date2 : p_servtd_suppl_data->platform_tcb_date_current;
+        const sgx_ql_qv_result_t platform_status2 = toTcbStatus(tcb2.getStatus());
+        const sgx_ql_qv_result_t tdx_module_status2 =
+            toTcbStatus(module_has_identity2 ? tdx_module_tcb_status2 : tcb2.getStatus());
+        if (platform_status2 == SGX_QL_QV_RESULT_UNSPECIFIED ||
+            tdx_module_status2 == SGX_QL_QV_RESULT_UNSPECIFIED) {
+            return SGX_QL_ERROR_UNEXPECTED;
+        }
+        p_servtd_suppl_data->platform_tcb_status_current = platform_status2;
+        p_servtd_suppl_data->tdx_module_tcb_status_current = tdx_module_status2;
     }
     else {
         // No TEE_TCB_SVN2 (quote v4 or TD report 1.0): the quote cannot report a
-        // TD-preserving update, so the evaluated TEE_TCB_SVN is also the current
-        // one. Copying keeps a "*_current >= reference" policy meaningful for such
-        // quotes instead of failing it on 0.
-        p_servtd_suppl_data->platform_tcb_date_current = p_servtd_suppl_data->platform_tcb_date;
-        p_servtd_suppl_data->tdx_module_tcb_date_current = p_servtd_suppl_data->tdx_module_tcb_date;
-        p_servtd_suppl_data->tcb_date_current = p_servtd_suppl_data->tcb_date;
-        copyTcbStatus(p_servtd_suppl_data->platform_tcb_status_current, st);
-        copyTcbStatus(p_servtd_suppl_data->tdx_module_tcb_status_current,
-                      versioned_module ? tdx_module_tcb_status : st);
+        // TD-preserving update, so the launch values are also the current ones,
+        // as in the generic supplemental data.
+        p_servtd_suppl_data->platform_tcb_date_current = p_servtd_suppl_data->platform_tcb_level_date_tag;
+        p_servtd_suppl_data->tdx_module_tcb_date_current = p_servtd_suppl_data->tdx_module_tcb_level_date_tag;
+        p_servtd_suppl_data->platform_tcb_status_current = p_servtd_suppl_data->platform_tcb_status;
+        p_servtd_suppl_data->tdx_module_tcb_status_current = p_servtd_suppl_data->tdx_module_tcb_status;
     }
 
-    const char* combined_status = qvResultToTcbStatus(quote_verification_result);
-    if (combined_status == nullptr) {
-        return SGX_QL_ERROR_UNEXPECTED;
-    }
-    copyTcbStatus(p_servtd_suppl_data->tcb_status, combined_status);
+    p_servtd_suppl_data->major_version = SERVTD_SUPPL_DATA_MAJOR_VERSION;
+    p_servtd_suppl_data->minor_version = SERVTD_SUPPL_DATA_MINOR_VERSION;
+    p_servtd_suppl_data->size = sizeof(servtd_tdx_quote_suppl_data);
 
     auto qe_report = quote.getQeReport();
     p_servtd_suppl_data->misc_select = qe_report.miscSelect;
@@ -373,6 +401,14 @@ quote3_error_t qvl_core_servtd_verify_quote(
     sgx_ql_qv_result_t quote_verification_result;
 
     qvl_verification_details_t details;
+    // The generic supplemental data supplies the values named as in sgx_ql_qv_supplemental_t.
+    // Not std::make_unique: no exception may leave this C entry point.
+    std::unique_ptr<sgx_ql_qv_supplemental_t> supplemental(new (std::nothrow) sgx_ql_qv_supplemental_t());
+    if (!supplemental) {
+        return SGX_QL_ERROR_OUT_OF_MEMORY;
+    }
+    supplemental->major_version = SUPPLEMENTAL_DATA_VERSION;
+    supplemental->minor_version = SUPPLEMENTAL_V3_LATEST_MINOR_VERSION;
     quote3_error_t ret = qvl_core_verify_quote_with_details(
             p_quote,
             quote_size,
@@ -380,8 +416,8 @@ quote3_error_t qvl_core_servtd_verify_quote(
             1, //expiration_check_date, just set to 1 to pass sanity check
             &collateral_expiration_status,
             &quote_verification_result,
-            0,    // supplemental data size
-            NULL, // supplemental data
+            sizeof(sgx_ql_qv_supplemental_t),
+            reinterpret_cast<uint8_t*>(supplemental.get()),
             root_pub_key,
             root_pub_key_size,
             &details);
@@ -396,7 +432,7 @@ quote3_error_t qvl_core_servtd_verify_quote(
             ret = servtd_set_quote_supplemental_data(
                 details.quote, *details.pck_cert, &details.tcb_info,
                 details.fmspc, FMSPC_SIZE, qe_tcb, details.qe_identity,
-                quote_verification_result, p_td_report_body, p_td_report_body_size);
+                quote_verification_result, *supplemental, p_td_report_body, p_td_report_body_size);
         }
         catch (...)  // FIXME(pre-existing): getMatchingQETcbLevel/getMatchingTcbLevel throw raw quote3_error_t, not std::exception
         {

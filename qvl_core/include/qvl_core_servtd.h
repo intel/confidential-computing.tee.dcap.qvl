@@ -25,12 +25,15 @@
 
 #define MISCSELECTMASK_LEN 4
 #define ATTRIBUTESELECTMASK_LEN 16
-#define TCB_STATUS_LEN  32
-// Fits every TCB status name, the longest being "TDRelaunchAdvisedConfigurationNeeded" (36 characters).
-// TCB_STATUS_LEN does not: "ConfigurationAndSWHardeningNeeded" is 33 characters.
-#define TCB_STATUS_EX_LEN  40
-// Written instead of a TCB status name that does not fit its field. Not a TCB status.
-#define TCB_STATUS_NAME_TOO_LONG "ERR_StatusNameTooLong"
+// Set in major_version, so this record is not taken for
+// sgx_ql_qv_supplemental_t (major_version 3) nor, while the TDX Module major
+// version stays below 128, for the unversioned layouts of earlier releases
+// (822 bytes; 1014 bytes in DCAP 1.28). Those start with the TD report body,
+// whose first two bytes are TEE_TCB_SVN[0] and TEE_TCB_SVN[1]; this one
+// starts with its version and size.
+#define SERVTD_SUPPL_DATA_VERSION_FLAG 0x8000
+#define SERVTD_SUPPL_DATA_MAJOR_VERSION (SERVTD_SUPPL_DATA_VERSION_FLAG | 1)
+#define SERVTD_SUPPL_DATA_MINOR_VERSION 0
 
 /*
  * Public ABI of DCAP's Service TD attestation library (servtd_attest): external
@@ -38,79 +41,77 @@
  * src/policy/src/lib.rs (https://github.com/intel/MigTD).
  * Consider backward-compatibility with existing clients on ANY change.
  *
- * Per-component TCB evaluation. Each component reports the tcbDate and the
- * tcbStatus of the TCB level it matched in the collateral:
- *   - platform: the TDX TCB Info TCB level (SGX TCB components, PCE SVN and
- *     TDX TCB components);
- *   - TDX Module: the TDX Module identity TCB level. An unversioned module
- *     (TEE_TCB_SVN[1] == 0) has no module identity; its SVN is matched as part
- *     of the platform TCB level, so it reports the platform's date and status;
- *   - attestation module: the Quoting Enclave identity TCB level.
- * tcb_date / tcb_date_current are the minimum over the three components.
+ * Names and values follow sgx_ql_qv_supplemental_t (the generic supplemental
+ * data of qvl_core_verify_quote()): a field named as there is copied from the
+ * generic supplemental data of the same verification, so it has the same value.
+ * The terms are used the same way:
+ *   - *_tcb_level_date_tag / *_tcb_status: evaluated on TEE_TCB_SVN (launch);
+ *   - *_tcb_date_current / *_tcb_status_current: evaluated on TEE_TCB_SVN2,
+ *     the TDX Module SVN after a TD-preserving update. A quote without
+ *     TEE_TCB_SVN2 (version 4, or a TD report 1.0 body) reports the launch values;
+ *   - *_tcb_eval_ref_num: TCB evaluation data numbers;
+ *   - no component prefix: combined over the platform, the TDX Module and the
+ *     attestation module. tcb_status is the verification result itself,
+ *     including the TD relaunch advice;
+ *   - attestation_module_* is the Quoting Enclave, qe_iden_* there.
  *
- * tcb_status is the combined status: the verification result of
- * qvl_core_verify_quote() for the same quote and collateral, over the platform,
- * the TDX Module and the attestation module, including the TD relaunch advice
- * that compares TEE_TCB_SVN with TEE_TCB_SVN2. platform_tcb_status and
- * platform_tcb_status_current are the platform's only.
+ * Service TD only, with no generic counterpart:
+ *   - platform_tcb_status: the TDX TCB Info TCB level matched by SGX TCB
+ *     components, PCE SVN and TDX TCB components on TEE_TCB_SVN (the level
+ *     that gives platform_tcb_level_date_tag); platform_tcb_date_current and
+ *     platform_tcb_status_current: the level matched on TEE_TCB_SVN2;
+ *   - tdx_module_major_ver: TEE_TCB_SVN[1];
+ *   - tdx_module_svn and the other tdx_module_* fields: the TDX Module identity
+ *     TCB level. A module with major version 0 (TEE_TCB_SVN[1] == 0, i.e. TDX
+ *     Module 1.0) has no module identity: its SVN is matched as part of the
+ *     platform TCB level, so it reports the platform's date and status, and
+ *     tdx_module_svn is 0;
+ *   - platform_tcb_eval_ref_num: the TCB Info's (platform and TDX Module);
+ *   - pce_svn, sgx_tcb_components, tdx_tcb_components and isv_svn: the
+ *     matched TCB levels, not the PCK certificate or QE report.
  *
- * There is no combined status on TEE_TCB_SVN2 (tcb_status_current in the
- * generic supplemental data): a TCB_STATUS_EX_LEN string would not fit the
- * 1024-byte buffer MigTD passes. A caller derives it from
- * platform_tcb_status_current, tdx_module_tcb_status_current and
- * attestation_module_tcb_status the way qvl_core_verify_quote() combines
- * statuses: start from the platform status; if either of the other two is
- * "OutOfDate", "UpToDate" and "SWHardeningNeeded" become "OutOfDate", and
- * "ConfigurationNeeded" and "ConfigurationAndSWHardeningNeeded" become
- * "OutOfDateConfigurationNeeded"; if either is "Revoked", the result is
- * "Revoked". As in the generic supplemental data, it carries no TD relaunch
- * advice.
+ * Statuses are sgx_ql_qv_result_t, as in sgx_ql_qv_supplemental_t.
  *
- * A status name that does not fit its field is replaced by
- * TCB_STATUS_NAME_TOO_LONG ("ERR_StatusNameTooLong") rather than failing the
- * verification. Today that happens only in platform_tcb_status, which is
- * TCB_STATUS_LEN bytes for compatibility, and only for
- * "ConfigurationAndSWHardeningNeeded"; the TCB_STATUS_EX_LEN fields hold every
- * current name.
- *
- * The *_current fields repeat the evaluation on TEE_TCB_SVN2, the TDX Module SVN
- * after a TD-preserving update, as tcb_date_current does in the generic
- * supplemental data. A quote without TEE_TCB_SVN2 (version 4, or a TD report
- * 1.0 body) cannot report such an update, so its *_current fields equal their
- * TEE_TCB_SVN counterparts.
- *
- * Status fields are NUL-terminated TCB status names as in the collateral.
+ * major_version, minor_version and size come first. Fields are only appended
+ * within a major_version; size is the size filled.
  */
 struct servtd_tdx_quote_suppl_data {
-        sgx_report2_body_t         quote_body;           /*     0   584 */
-        uint8_t                    fmspc[FMSPC_SIZE];             /*   584     6 */
-        uint8_t                    tdx_tcb_components[TEE_TCB_SVN_SIZE]; /*   590    16 */
-        uint16_t                   pce_svn;              /*   606     2 */
-        uint8_t                    sgx_tcb_components[TEE_TCB_SVN_SIZE]; /*   608    16 */
-        uint8_t                    tdx_module_major_ver; /*   624     1 */
-        uint8_t                    tdx_module_svn;       /*   625     1 */
-        sgx_misc_select_t          misc_select;          /*   626     4 */
-        uint8_t                    misc_select_mask[MISCSELECTMASK_LEN];     /*   630     4 */
-        sgx_attributes_t           attributes;           /*   634    16 */
-        uint8_t                    attributes_mask[ATTRIBUTESELECTMASK_LEN];  /*   650    16 */
-        sgx_measurement_t          mr_enclave;           /*   666    32 */
-        sgx_measurement_t          mr_signer;            /*   698    32 */
-        sgx_prod_id_t              isv_prod_id;          /*   730     2 */
-        sgx_isv_svn_t              isv_svn;              /*   732     2 */
-        time_t                     tcb_date;             /*   734     8 */ /* min(platform_tcb_date, attestation_module_tcb_date, tdx_module_tcb_date) */
-        char                       platform_tcb_status[TCB_STATUS_LEN];  /*   742    32 */ /* Platform only; formerly tcb_status. "ConfigurationAndSWHardeningNeeded" does not fit: TCB_STATUS_NAME_TOO_LONG is written instead */
-        time_t                     platform_tcb_date;    /*   774     8 */
-        time_t                     attestation_module_tcb_date;          /*   782     8 */ /* Quoting Enclave; formerly qe_tcb_date */
-        char                       attestation_module_tcb_status[TCB_STATUS_LEN]; /*   790    32 */ /* Quoting Enclave; formerly qe_tcb_status */
-        time_t                     tdx_module_tcb_date;  /*   822     8 */
-        char                       tdx_module_tcb_status[TCB_STATUS_EX_LEN];      /*   830    40 */
-        time_t                     platform_tcb_date_current;            /*   870     8 */
-        char                       platform_tcb_status_current[TCB_STATUS_EX_LEN]; /*   878    40 */ /* Platform only */
-        time_t                     tdx_module_tcb_date_current;          /*   918     8 */
-        char                       tdx_module_tcb_status_current[TCB_STATUS_EX_LEN]; /*   926    40 */
-        time_t                     tcb_date_current;                     /*   966     8 */ /* min(platform_tcb_date_current, attestation_module_tcb_date, tdx_module_tcb_date_current) */
-        char                       tcb_status[TCB_STATUS_EX_LEN];        /*   974    40 */ /* Combined, as the verification result; no _current counterpart, see above */
-                                                         /* size: 1014 */
+        uint16_t                   major_version;                                      /*     0     2 */ /* SERVTD_SUPPL_DATA_MAJOR_VERSION */
+        uint16_t                   minor_version;                                      /*     2     2 */
+        uint32_t                   size;                                               /*     4     4 */
+        sgx_report2_body_t         quote_body;                                         /*     8   584 */
+        uint8_t                    fmspc[FMSPC_SIZE];                                  /*   592     6 */
+        uint8_t                    tdx_tcb_components[TEE_TCB_SVN_SIZE];               /*   598    16 */
+        uint16_t                   pce_svn;                                            /*   614     2 */
+        uint8_t                    sgx_tcb_components[TEE_TCB_SVN_SIZE];               /*   616    16 */
+        uint8_t                    tdx_module_major_ver;                               /*   632     1 */
+        uint8_t                    tdx_module_svn;                                     /*   633     1 */
+        sgx_misc_select_t          misc_select;                                        /*   634     4 */
+        uint8_t                    misc_select_mask[MISCSELECTMASK_LEN];               /*   638     4 */
+        sgx_attributes_t           attributes;                                         /*   642    16 */
+        uint8_t                    attributes_mask[ATTRIBUTESELECTMASK_LEN];           /*   658    16 */
+        sgx_measurement_t          mr_enclave;                                         /*   674    32 */
+        sgx_measurement_t          mr_signer;                                          /*   706    32 */
+        sgx_prod_id_t              isv_prod_id;                                        /*   738     2 */
+        sgx_isv_svn_t              isv_svn;                                            /*   740     2 */
+        time_t                     tcb_level_date_tag;                                 /*   742     8 */
+        sgx_ql_qv_result_t         tcb_status;                                         /*   750     4 */
+        uint32_t                   tcb_eval_ref_num;                                   /*   754     4 */
+        time_t                     platform_tcb_level_date_tag;                        /*   758     8 */
+        sgx_ql_qv_result_t         platform_tcb_status;                                /*   766     4 */
+        uint32_t                   platform_tcb_eval_ref_num;                          /*   770     4 */
+        time_t                     tdx_module_tcb_level_date_tag;                      /*   774     8 */
+        sgx_ql_qv_result_t         tdx_module_tcb_status;                              /*   782     4 */
+        time_t                     attestation_module_tcb_level_date_tag;              /*   786     8 */
+        sgx_ql_qv_result_t         attestation_module_tcb_status;                      /*   794     4 */
+        uint32_t                   attestation_module_tcb_eval_ref_num;                /*   798     4 */
+        time_t                     tcb_date_current;                                   /*   802     8 */
+        sgx_ql_qv_result_t         tcb_status_current;                                 /*   810     4 */
+        time_t                     platform_tcb_date_current;                          /*   814     8 */
+        sgx_ql_qv_result_t         platform_tcb_status_current;                        /*   822     4 */
+        time_t                     tdx_module_tcb_date_current;                        /*   826     8 */
+        sgx_ql_qv_result_t         tdx_module_tcb_status_current;                      /*   834     4 */
+                                                                                       /* size: 838 */
 };
 
 #pragma pack(pop)
@@ -132,8 +133,10 @@ extern "C" {
  *                              sizeof(servtd_tdx_quote_suppl_data); set to
  *                              that size on success.
  *
- * @return SGX_QL_SUCCESS, SGX_QL_ERROR_INVALID_PARAMETER, or the error from
- *         verifying the quote or rendering the result.
+ * @return SGX_QL_SUCCESS, SGX_QL_ERROR_INVALID_PARAMETER,
+ *         SGX_QL_ERROR_OUT_OF_MEMORY, or the error from verifying the quote or
+ *         rendering the result (SGX_QL_ERROR_UNEXPECTED for a TCB status with no
+ *         sgx_ql_qv_result_t value).
  *
  * p_td_report_body is zeroed on success before it is filled, and again if
  * rendering fails; it is left untouched if the verification itself fails.
